@@ -3,7 +3,7 @@
 A small, ad-free home screen (launcher) for Android TV / Google TV, built around Plex.
 Developed for the **Xiaomi TV Box S (3rd gen), MiTV-AFMU0**, Android 14.
 
-![Home screen: the focused title's artwork and details fill the top, Continue Watching below](docs/images/home.png)
+![Moving through Continue Watching and Recently Added: the background art and details cross-fade to each focused title, and fade out on the Apps row](docs/images/home.gif)
 
 What it shows:
 
@@ -30,9 +30,18 @@ YouTube rows are planned for a later iteration.
 | ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) | |
 | **Server off**: rows, posters and backgrounds come from the local cache. | |
 
-The pictures are rendered from the app's real Compose code with
-[Paparazzi](https://github.com/cashapp/paparazzi) (`ScreenshotTest`). The titles and artwork
-in them are invented sample data.
+The pictures and the animation are rendered from the app's real Compose code with
+[Paparazzi](https://github.com/cashapp/paparazzi) (`ScreenshotTest`). The animation moves focus
+the way the remote does. The titles and artwork in them are invented sample data.
+
+To regenerate the animation:
+
+```bash
+./gradlew recordPaparazziDebug --tests '*ScreenshotTest.heroTransitions'
+ffmpeg -i app/src/test/snapshots/videos/*heroTransitions_hero.png \
+  -vf "fps=12,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
+  -loop 0 docs/images/home.gif
+```
 
 ## Fast on a 2 GB box
 

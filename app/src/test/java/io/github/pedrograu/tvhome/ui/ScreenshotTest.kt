@@ -10,6 +10,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.tv.material3.MaterialTheme
@@ -32,6 +35,7 @@ import io.github.pedrograu.tvhome.apps.AppEntry
 import io.github.pedrograu.tvhome.plex.PlexItem
 import coil.memory.MemoryCache
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -97,6 +101,30 @@ class ScreenshotTest {
     @Test
     fun signIn() = snap {
         SignInScreen(SignInState(code = "K7QF", status = "Waiting for you to approve…"), onRetry = {}, onCancel = {})
+    }
+
+    @Test
+    fun heroTransitions() {
+        val view = ComposeView(paparazzi.context).apply {
+            setContent {
+                CompositionLocalProvider(LocalInspectionMode provides false) {
+                    MaterialTheme(colorScheme = darkColorScheme()) {
+                        val focusManager = LocalFocusManager.current
+                        // Right, right, down to Recently Added, down to Apps (background fades out).
+                        LaunchedEffect(Unit) {
+                            listOf(FocusDirection.Right, FocusDirection.Right, FocusDirection.Down, FocusDirection.Down)
+                                .forEach { direction ->
+                                    delay(1_600)
+                                    focusManager.moveFocus(direction)
+                                }
+                        }
+                        HomeScreen(HomeState(apps = apps, plex = ready()), noActions, clock = clock)
+                    }
+                }
+            }
+        }
+        // Animated PNG; docs/images/home.gif is made from it with ffmpeg (see docs/DESIGN.md).
+        paparazzi.gif(view, name = "hero", start = 0, end = 8_400, fps = 12)
     }
 
     private fun snap(content: @Composable () -> Unit) {
@@ -183,19 +211,21 @@ private class FakeArt(private val context: android.content.Context) : Intercepto
         val parts = data.split(":")
         val key = parts.getOrElse(1) { "0" }
         val palette = palettes[Math.floorMod(key.hashCode(), palettes.size)]
-        return if (parts[0] == "art") landscape(palette) else poster(palette, parts.getOrElse(2) { "" })
+        return if (parts[0] == "art") landscape(palette, key) else poster(palette, parts.getOrElse(2) { "" })
     }
 
-    private fun landscape(p: IntArray): Bitmap {
+    private fun landscape(p: IntArray, key: String): Bitmap {
         val w = 960; val h = 540
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), p[0], p[1], Shader.TileMode.CLAMP)
+        // Light sky at the top (the part of the art the hero shows), darker towards the horizon.
+        paint.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), p[1], p[0], Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         paint.shader = null
-        paint.color = 0xFFFFF1D6.toInt()
-        c.drawCircle(w * 0.68f, h * 0.42f, 58f, paint)
+        paint.color = 0xFFFFF6E6.toInt()
+        val n = Math.floorMod(key.hashCode() * 31, 4)
+        c.drawCircle(w * (0.55f + 0.1f * n), h * (0.25f + 0.05f * n), 50f + 6f * n, paint)
         paint.color = blend(p[2], p[0], 0.35f)
         c.drawPath(hills(w, h, 0.58f, 0.18f), paint)
         paint.color = p[2]
