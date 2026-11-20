@@ -16,7 +16,12 @@ Status: **v0.2**, not yet tested on real hardware.
 
 - An **Android TV or Google TV** with Android 8.0 or newer. TVs and streaming boxes both work.
 - A **Plex Media Server**, and the Plex app on the TV to play titles.
-- A computer on the same network as the TV, for the one-time setup.
+- A computer on the same network as the TV, for the one-time setup, with:
+  - **adb** (Android platform-tools, a small download) to talk to the TV;
+  - **JDK 17–21** and the **Android SDK** (platform 35, about 1–2 GB) to build the app.
+
+  With the one-prompt install, the agent checks for these and offers to install whatever is
+  missing.
 
 ## Install with one prompt
 
