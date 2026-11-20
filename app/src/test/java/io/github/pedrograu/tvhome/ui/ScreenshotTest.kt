@@ -1,0 +1,241 @@
+package io.github.pedrograu.tvhome.ui
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.darkColorScheme
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import coil.Coil
+import coil.ImageLoader
+import coil.decode.DataSource
+import coil.intercept.Interceptor
+import coil.request.ImageResult
+import coil.request.SuccessResult
+import com.android.resources.Density
+import com.android.resources.ScreenOrientation
+import io.github.pedrograu.tvhome.HomeState
+import io.github.pedrograu.tvhome.PlexState
+import io.github.pedrograu.tvhome.Poster
+import io.github.pedrograu.tvhome.SignInState
+import io.github.pedrograu.tvhome.apps.AppEntry
+import io.github.pedrograu.tvhome.plex.PlexItem
+import coil.memory.MemoryCache
+import kotlinx.coroutines.Dispatchers
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import java.util.Calendar
+
+/**
+ * Renders the real Compose screens at 1080p TV size for the README (docs/images/).
+ * Record one screen per run; in a single JVM, image loads of later tests can miss the frame:
+ *   ./gradlew recordPaparazziDebug --tests '*ScreenshotTest.home'
+ * Output: app/src/test/snapshots/images/ (git-ignored; copy the ones you want to docs/images/).
+ *
+ * Titles and artwork are invented sample data; the "artwork" is drawn procedurally here.
+ */
+class ScreenshotTest {
+
+    @get:Rule
+    val paparazzi = Paparazzi(
+        deviceConfig = DeviceConfig.NEXUS_5.copy(
+            screenWidth = 1920,
+            screenHeight = 1080,
+            xdpi = 320,
+            ydpi = 320,
+            density = Density.XHIGH,
+            orientation = ScreenOrientation.LANDSCAPE,
+            softButtons = false,
+        ),
+        theme = "android:Theme.DeviceDefault.NoActionBar",
+        maxPercentDifference = 0.1,
+    )
+
+    @Before
+    fun fakeImages() {
+        val context = paparazzi.context
+        val loader = ImageLoader.Builder(context)
+            .dispatcher(Dispatchers.Unconfined)
+            .components { add(FakeArt(context)) }
+            .build()
+        Coil.setImageLoader(loader)
+        // Warm the memory cache so every image is drawn in the first (and only) rendered frame,
+        // including the ones inside lazy rows.
+        val art = FakeArt(context)
+        val posters = ready().let { it.continueWatching + it.recentlyAdded }
+        posters.flatMap { listOf(it.imageUrl, it.backdropUrl) }.filterNotNull().forEach { url ->
+            loader.memoryCache!![MemoryCache.Key(url)] = MemoryCache.Value(art.render(url))
+        }
+    }
+
+    @Test
+    fun home() = snap {
+        HomeScreen(HomeState(apps = apps, plex = ready()), noActions, clock = clock)
+    }
+
+    @Test
+    fun homeOffline() = snap {
+        HomeScreen(HomeState(apps = apps, plex = ready(offline = true)), noActions, clock = clock)
+    }
+
+    @Test
+    fun signedOut() = snap {
+        HomeScreen(HomeState(apps = apps, plex = PlexState.SignedOut), noActions, clock = clock)
+    }
+
+    @Test
+    fun signIn() = snap {
+        SignInScreen(SignInState(code = "K7QF", status = "Waiting for you to approve…"), onRetry = {}, onCancel = {})
+    }
+
+    private fun snap(content: @Composable () -> Unit) {
+        val view = ComposeView(paparazzi.context).apply {
+            setContent {
+                // Let Coil run its (fake, synchronous) loads instead of preview placeholders.
+                CompositionLocalProvider(LocalInspectionMode provides false) {
+                    MaterialTheme(colorScheme = darkColorScheme()) { content() }
+                }
+            }
+        }
+        // Render 1 s in, so image loads, the hero delay and the cross-fade have settled.
+        paparazzi.snapshot(view, offsetMillis = 1_000)
+    }
+
+    private val clock = Calendar.getInstance().apply { set(2026, Calendar.NOVEMBER, 20, 20, 45, 0) }.time
+
+    private val noActions = HomeActions({}, {}, {}, {}, {}, {})
+
+    private val apps = listOf("Plex", "Netflix", "YouTube", "Disney+", "Prime Video", "VLC", "Spotify")
+        .map { AppEntry(packageName = "app.$it", activityName = "Main", label = it, banner = null, icon = null) }
+
+    private fun ready(offline: Boolean = false) = PlexState.Ready(
+        serverName = "Home NAS",
+        machineId = "m",
+        continueWatching = listOf(
+            poster("1", "episode", "Harbor Lights", "S2 · E4  The Crossing", progress = 0.62f, rating = 8.4f, rated = "TV-14", minutes = 52,
+                summary = "A storm closes the harbor the night the ferry is due, and Mara has to choose between the rescue crew and the one person who knows where the missing boat went."),
+            poster("2", "movie", "Quiet Valley", "2023", progress = 0.35f, rating = 7.1f, rated = "PG-13", minutes = 112, year = 2023,
+                summary = "A retired cartographer returns to the valley she mapped forty years ago."),
+            poster("3", "episode", "Signal & Noise", "S1 · E7  Static", progress = 0.8f, minutes = 44),
+            poster("4", "movie", "The Long Road", "2021", progress = 0.15f, minutes = 128, year = 2021),
+            poster("5", "episode", "Paper Moons", "S3 · E1  Return", progress = 0.5f, minutes = 38),
+            poster("6", "episode", "Field Notes", "S1 · E2  Rain", progress = 0.9f, minutes = 30),
+            poster("7", "movie", "Cold Front", "2024", progress = 0.2f, minutes = 101, year = 2024),
+            poster("8", "movie", "Saltwater", "2022", progress = 0.4f, minutes = 95, year = 2022),
+        ),
+        recentlyAdded = listOf(
+            poster("11", "movie", "Lanterns", "2024", year = 2024),
+            poster("12", "season", "Night Shift", "Season 4"),
+            poster("13", "movie", "Orchard", "2020", year = 2020),
+            poster("14", "movie", "Glass City", "2024", year = 2024),
+            poster("15", "season", "Low Tide", "Season 2"),
+            poster("16", "movie", "Ember", "2023", year = 2023),
+            poster("17", "movie", "Northbound", "2025", year = 2025),
+            poster("18", "movie", "Tin Roof", "2019", year = 2019),
+        ),
+        offlineNotice = if (offline) "Offline · showing saved rows" else null,
+    )
+
+    private fun poster(
+        key: String, type: String, title: String, subtitle: String,
+        progress: Float? = null, rating: Float? = null, rated: String? = null, minutes: Int? = null,
+        year: Int? = null, summary: String? = null,
+    ) = Poster(
+        item = PlexItem(
+            ratingKey = key, type = type, title = title, subtitle = subtitle,
+            episodeTitle = if (type == "episode") subtitle.substringAfter("  ") else null,
+            posterPath = "/p/$key", artPath = "/a/$key", summary = summary, year = year,
+            contentRating = rated, rating = rating, durationMs = minutes?.let { it * 60_000L }, progress = progress,
+        ),
+        imageUrl = "poster:$key:$title",
+        backdropUrl = "art:$key",
+    )
+}
+
+/** Returns procedurally drawn "artwork" for the fake URLs above, synchronously. */
+private class FakeArt(private val context: android.content.Context) : Interceptor {
+
+    private val palettes = listOf(
+        intArrayOf(0xFF1D3B5C.toInt(), 0xFFE58F4B.toInt(), 0xFF0F2236.toInt()),
+        intArrayOf(0xFF3A2C4F.toInt(), 0xFFF2C46D.toInt(), 0xFF1C1428.toInt()),
+        intArrayOf(0xFF214A3C.toInt(), 0xFFB9D98A.toInt(), 0xFF10261E.toInt()),
+        intArrayOf(0xFF5A2430.toInt(), 0xFFF0A07A.toInt(), 0xFF2A0F16.toInt()),
+        intArrayOf(0xFF20465A.toInt(), 0xFF9FD4E8.toInt(), 0xFF0E222D.toInt()),
+    )
+
+    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+        val bitmap = render(chain.request.data.toString())
+        return SuccessResult(BitmapDrawable(context.resources, bitmap), chain.request, DataSource.MEMORY)
+    }
+
+    fun render(data: String): Bitmap {
+        val parts = data.split(":")
+        val key = parts.getOrElse(1) { "0" }
+        val palette = palettes[Math.floorMod(key.hashCode(), palettes.size)]
+        return if (parts[0] == "art") landscape(palette) else poster(palette, parts.getOrElse(2) { "" })
+    }
+
+    private fun landscape(p: IntArray): Bitmap {
+        val w = 960; val h = 540
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), p[0], p[1], Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = null
+        paint.color = 0xFFFFF1D6.toInt()
+        c.drawCircle(w * 0.68f, h * 0.42f, 58f, paint)
+        paint.color = blend(p[2], p[0], 0.35f)
+        c.drawPath(hills(w, h, 0.58f, 0.18f), paint)
+        paint.color = p[2]
+        c.drawPath(hills(w, h, 0.72f, 0.12f), paint)
+        return bmp
+    }
+
+    private fun poster(p: IntArray, title: String): Bitmap {
+        val w = 300; val h = 450
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), p[1], p[0], Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = null
+        paint.color = p[2]
+        c.drawPath(hills(w, h, 0.62f, 0.1f), paint)
+        paint.color = 0xFFFFFFFF.toInt()
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        paint.textSize = 34f
+        var y = h - 70f
+        title.uppercase().split(" ").chunked(2).map { it.joinToString(" ") }.forEach { line ->
+            c.drawText(line, 22f, y, paint)
+            y += 40f
+        }
+        return bmp
+    }
+
+    private fun hills(w: Int, h: Int, base: Float, amp: Float): Path = Path().apply {
+        moveTo(0f, h * base)
+        cubicTo(w * 0.25f, h * (base - amp), w * 0.45f, h * (base + amp), w * 0.7f, h * (base - amp / 2))
+        cubicTo(w * 0.85f, h * (base - amp), w * 0.95f, h * base, w.toFloat(), h * (base - amp / 3))
+        lineTo(w.toFloat(), h.toFloat())
+        lineTo(0f, h.toFloat())
+        close()
+    }
+
+    private fun blend(a: Int, b: Int, t: Float): Int {
+        fun ch(x: Int, s: Int) = (x shr s) and 0xFF
+        fun mix(s: Int) = (ch(a, s) * (1 - t) + ch(b, s) * t).toInt()
+        return (0xFF shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
+    }
+}

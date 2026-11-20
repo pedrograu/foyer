@@ -58,6 +58,7 @@ class PlexParsingTest {
         """.trimIndent()
 
         val items = PlexParsing.items(json)
+        assertEquals("Pilot", items[0].episodeTitle)
         assertEquals("Show", items[0].title)
         assertEquals("S1 · E2  Pilot", items[0].subtitle)
         assertEquals("/library/metadata/1/thumb/9", items[0].posterPath)
@@ -66,6 +67,40 @@ class PlexParsingTest {
         assertEquals("Film", items[1].title)
         assertEquals("2024", items[1].subtitle)
         assertNull(items[1].progress)
+    }
+
+    @Test
+    fun heroFieldsPreferTheShowArtForEpisodes() {
+        val json = """
+            {"MediaContainer":{"Metadata":[
+              {"ratingKey":"20","type":"episode","title":"Ep","grandparentTitle":"Show",
+               "art":"/ep-art","grandparentArt":"/show-art","summary":"Things happen.",
+               "contentRating":"TV-14","audienceRating":8.1,"duration":2880000},
+              {"ratingKey":"21","type":"movie","title":"Film","art":"/film-art","rating":6.5}
+            ]}}
+        """.trimIndent()
+
+        val items = PlexParsing.items(json)
+        assertEquals("/show-art", items[0].artPath)
+        assertEquals("Things happen.", items[0].summary)
+        assertEquals("TV-14", items[0].contentRating)
+        assertEquals(8.1f, items[0].rating!!, 0.001f)
+        assertEquals(2_880_000L, items[0].durationMs)
+
+        assertEquals("/film-art", items[1].artPath)
+        assertEquals(6.5f, items[1].rating!!, 0.001f)
+        assertNull(items[1].summary)
+    }
+
+    @Test
+    fun imageUrlsAreResizedAndTokenFree() {
+        val url = PlexImages.backdrop("https://1-2-3-4.abc.plex.direct:32400/", "/library/metadata/1/art/2")!!
+        assertTrue(url.startsWith("https://1-2-3-4.abc.plex.direct:32400/photo/:/transcode?"))
+        assertTrue(url.contains("width=960") && url.contains("height=540"))
+        assertTrue(url.contains("url=%2Flibrary%2Fmetadata%2F1%2Fart%2F2"))
+        assertTrue(!url.contains("Token", ignoreCase = true))
+        assertNull(PlexImages.poster(null, "/x"))
+        assertNull(PlexImages.poster("https://h", null))
     }
 
     @Test

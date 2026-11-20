@@ -19,14 +19,27 @@ data class PlexServer(
     val connections: List<PlexConnection>,
 )
 
-/** One poster on the home screen. */
+/** One title on the home screen. Image fields are server-relative paths, never full URLs. */
 data class PlexItem(
     val ratingKey: String,
     val type: String,
+    /** Show name for episodes and seasons, otherwise the title. */
     val title: String,
+    /** "S1 · E2  Pilot", "Season 2" or the year. */
     val subtitle: String?,
-    /** Server-relative image path such as `/library/metadata/123/thumb/456`. */
+    /** Episode title, when [type] is an episode. */
+    val episodeTitle: String? = null,
+    /** Portrait poster, e.g. `/library/metadata/123/thumb/456`. */
     val posterPath: String?,
+    /** Wide background art for the hero area. */
+    val artPath: String? = null,
+    val summary: String? = null,
+    val year: Int? = null,
+    /** Age rating such as "PG-13" or "TV-MA". */
+    val contentRating: String? = null,
+    /** Audience or critic rating, 0–10. */
+    val rating: Float? = null,
+    val durationMs: Long? = null,
     /** Watch progress from 0 to 1, or null when not started. */
     val progress: Float?,
 )

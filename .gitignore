@@ -19,3 +19,6 @@ secrets.properties
 .DS_Store
 captures/
 .kotlin/
+
+# Paparazzi output (README pictures are copied to docs/images/)
+app/src/test/snapshots/

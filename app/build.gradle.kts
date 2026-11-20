@@ -2,6 +2,9 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
+    // Renders the real Compose screens on the JVM for README screenshots (./gradlew recordPaparazziDebug).
+    id("app.cash.paparazzi")
 }
 
 android {
@@ -13,8 +16,8 @@ android {
         minSdk = 26
         // The Xiaomi TV Box S (3rd gen) runs Android 14.
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     buildTypes {
@@ -53,6 +56,11 @@ dependencies {
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+
+    val room = "2.6.1"
+    implementation("androidx.room:room-runtime:$room")
+    implementation("androidx.room:room-ktx:$room")
+    ksp("androidx.room:room-compiler:$room")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

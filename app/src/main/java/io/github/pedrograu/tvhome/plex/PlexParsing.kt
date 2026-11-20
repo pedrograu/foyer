@@ -61,33 +61,42 @@ object PlexParsing {
         val duration = o.optLong("duration", 0)
         val offset = o.optLong("viewOffset", 0)
         val progress = if (duration > 0 && offset > 0) (offset.toFloat() / duration).coerceIn(0f, 1f) else null
+        val year = o.optInt("year", 0).takeIf { it > 0 }
+        val rating = (o.optDouble("audienceRating").takeUnless { it.isNaN() }
+            ?: o.optDouble("rating").takeUnless { it.isNaN() })?.toFloat()
+        val common = PlexItem(
+            ratingKey = o.getString("ratingKey"),
+            type = type,
+            title = title,
+            subtitle = year?.toString(),
+            posterPath = o.optStringOrNull("thumb"),
+            artPath = o.optStringOrNull("art"),
+            summary = o.optStringOrNull("summary"),
+            year = year,
+            contentRating = o.optStringOrNull("contentRating"),
+            rating = rating,
+            durationMs = duration.takeIf { it > 0 },
+            progress = progress,
+        )
 
         return when (type) {
-            "episode" -> PlexItem(
-                ratingKey = o.getString("ratingKey"),
-                type = type,
+            "episode" -> common.copy(
                 title = o.optStringOrNull("grandparentTitle") ?: title,
                 subtitle = episodeLabel(o, title),
+                episodeTitle = title,
                 posterPath = o.optStringOrNull("grandparentThumb") ?: o.optStringOrNull("parentThumb")
                     ?: o.optStringOrNull("thumb"),
-                progress = progress,
+                artPath = o.optStringOrNull("grandparentArt") ?: o.optStringOrNull("art"),
             )
-            "season" -> PlexItem(
-                ratingKey = o.getString("ratingKey"),
-                type = type,
+            "season" -> common.copy(
                 title = o.optStringOrNull("parentTitle") ?: title,
                 subtitle = title,
                 posterPath = o.optStringOrNull("thumb") ?: o.optStringOrNull("parentThumb"),
+                artPath = o.optStringOrNull("art") ?: o.optStringOrNull("parentArt"),
+                summary = o.optStringOrNull("summary") ?: o.optStringOrNull("parentSummary"),
                 progress = null,
             )
-            else -> PlexItem(
-                ratingKey = o.getString("ratingKey"),
-                type = type,
-                title = title,
-                subtitle = o.optStringOrNull("year"),
-                posterPath = o.optStringOrNull("thumb"),
-                progress = progress,
-            )
+            else -> common
         }
     }
 

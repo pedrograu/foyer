@@ -3,9 +3,14 @@
 A small, ad-free home screen (launcher) for Android TV / Google TV, built around Plex.
 Developed for the **Xiaomi TV Box S (3rd gen), MiTV-AFMU0**, Android 14.
 
+![Home screen: the focused title's artwork and details fill the top, Continue Watching below](docs/images/home.png)
+
 What it shows:
 
-- **Continue Watching** and **Recently Added** from your Plex Media Server, with posters
+- **A hero area**: the focused title's background art, title, episode, age rating,
+  length, rating, time left and summary. It cross-fades as you move around.
+- **Continue Watching** and **Recently Added** from your Plex Media Server, with posters and
+  progress bars
 - **Apps** row with every installed TV app (Plex first)
 - Clock, date and a Settings button
 
@@ -13,12 +18,35 @@ No ads, no recommendations from Google, no tracking. It only talks to `plex.tv` 
 and to your own Plex server. See [docs/DESIGN.md](docs/DESIGN.md) for how it works and how
 the Plex token is kept safe.
 
-Status: **v0.1, first iteration.** Builds and unit tests pass; not yet tested on the box.
+Status: **v0.2.** Builds and tests pass; not yet tested on the box.
 YouTube rows are planned for a later iteration.
+
+## Screens
+
+| | |
+|---|---|
+| ![Sign-in screen showing a 4-character code to enter at plex.tv/link](docs/images/sign-in.png) | ![Signed-out home screen with a "Sign in to Plex" button above the Apps row](docs/images/signed-out.png) |
+| **Sign in** with a code at plex.tv/link: no password or token typed on the TV. | **Signed out**: apps still work; one button to connect Plex. |
+| ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) | |
+| **Server off**: rows, posters and backgrounds come from the local cache. | |
+
+The pictures are rendered from the app's real Compose code with
+[Paparazzi](https://github.com/cashapp/paparazzi) (`ScreenshotTest`). The titles and artwork
+in them are invented sample data.
+
+## Fast on a 2 GB box
+
+- **SQLite cache (Room)**: the rows are saved on the box, so the home screen appears
+  instantly and still works when the server is off.
+- **Images pre-downloaded to disk** (200 MB cache) after each refresh, so moving focus shows
+  the background from local storage.
+- **Small images in RAM**: posters are decoded at 300×450, backgrounds at 960×540, and
+  the background only changes once focus rests on a title for 250 ms.
 
 ## Build
 
-Requirements: JDK 17–21, Android SDK with platform 35 (`ANDROID_HOME` set).
+Requirements: JDK 17–21, Android SDK with platform 35 (`ANDROID_HOME` set, or `sdk.dir` in
+`local.properties`).
 
 ```bash
 ./gradlew testDebugUnitTest assembleDebug
@@ -71,5 +99,6 @@ When you're done, turn **USB debugging off** again.
 
 ## Signing out of Plex
 
-"Sign out of Plex" on the home screen deletes the tokens from the box. To also revoke them
-on Plex's side, remove the "TV Home" device at plex.tv → Account → Authorized Devices.
+"Sign out of Plex" on the home screen deletes the tokens, the cached rows and the cached
+images from the box. To also revoke access on Plex's side, remove the "TV Home" device at
+plex.tv → Account → Authorized Devices.

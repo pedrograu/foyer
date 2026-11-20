@@ -5,14 +5,23 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import coil.annotation.ExperimentalCoilApi
+import coil.imageLoader
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import io.github.pedrograu.tvhome.apps.AppEntry
 import io.github.pedrograu.tvhome.apps.AppRepository
+import io.github.pedrograu.tvhome.data.PlexCacheDb
+import io.github.pedrograu.tvhome.data.RowItemEntity
+import io.github.pedrograu.tvhome.data.Rows
 import io.github.pedrograu.tvhome.net.Http
 import io.github.pedrograu.tvhome.net.HttpStatusException
 import io.github.pedrograu.tvhome.plex.PlexAccount
+import io.github.pedrograu.tvhome.plex.PlexImages
 import io.github.pedrograu.tvhome.plex.PlexItem
 import io.github.pedrograu.tvhome.plex.PlexServerApi
 import io.github.pedrograu.tvhome.security.TokenStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -20,8 +29,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
 import java.util.UUID
 
@@ -40,12 +52,14 @@ sealed interface PlexState {
         val machineId: String,
         val continueWatching: List<Poster>,
         val recentlyAdded: List<Poster>,
+        /** Set when the rows come from the local cache because the server can't be reached. */
+        val offlineNotice: String? = null,
     ) : PlexState
     data class Error(val message: String) : PlexState
 }
 
-/** A Plex item plus its ready-to-load (token-free) poster URL. */
-data class Poster(val item: PlexItem, val imageUrl: String?)
+/** A Plex item plus its ready-to-load (token-free) image URLs. */
+data class Poster(val item: PlexItem, val imageUrl: String?, val backdropUrl: String?)
 
 data class SignInState(
     val code: String? = null,
@@ -53,19 +67,71 @@ data class SignInState(
     val failed: Boolean = false,
 )
 
+/** Connection status, combined with the cached rows to produce [PlexState]. */
+private sealed interface Status {
+    data object SignedOut : Status
+    data object Loading : Status
+    data object Online : Status
+    data class Unreachable(val message: String) : Status
+}
+
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val secrets = TokenStore(app)
     private val account = PlexAccount(Http.client, clientId())
+    private val rows = PlexCacheDb.get(app).rows()
 
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
 
+    private val status = MutableStateFlow<Status>(Status.Loading)
     private var api: PlexServerApi? = null
     private var lastRefresh = 0L
     private var refreshJob: Job? = null
     private var signInJob: Job? = null
+
+    init {
+        // Authorize image loads from the cached address straight away, so cached posters
+        // and backgrounds show even before the first refresh finishes.
+        val uri = prefs.getString(KEY_SERVER_URI, null)
+        val token = secrets.get(SECRET_SERVER_TOKEN)
+        val host = uri?.toHttpUrlOrNull()?.host
+        if (host != null && token != null) Http.plexAuth.set(host, token)
+
+        viewModelScope.launch {
+            combine(rows.observeAll(), status) { cached, status -> toPlexState(cached, status) }
+                .collect { plex -> _state.update { it.copy(plex = plex) } }
+        }
+    }
+
+    private fun toPlexState(cached: List<RowItemEntity>, status: Status): PlexState {
+        val machineId = prefs.getString(KEY_MACHINE_ID, null)
+        if (status == Status.SignedOut || machineId == null) return PlexState.SignedOut
+        if (cached.isEmpty()) {
+            return when (status) {
+                is Status.Unreachable -> PlexState.Error(status.message)
+                Status.Loading -> PlexState.Loading
+                else -> ready(machineId, emptyList(), null)
+            }
+        }
+        return ready(machineId, cached, (status as? Status.Unreachable)?.let { "Offline · showing saved rows" })
+    }
+
+    private fun ready(machineId: String, cached: List<RowItemEntity>, notice: String?): PlexState.Ready {
+        val base = prefs.getString(KEY_SERVER_URI, null)
+        fun row(name: String) = cached.filter { it.row == name }.sortedBy { it.position }.map { e ->
+            val item = e.toItem()
+            Poster(item, PlexImages.poster(base, item.posterPath), PlexImages.backdrop(base, item.artPath))
+        }
+        return PlexState.Ready(
+            serverName = prefs.getString(KEY_SERVER_NAME, null) ?: "Plex",
+            machineId = machineId,
+            continueWatching = row(Rows.CONTINUE_WATCHING),
+            recentlyAdded = row(Rows.RECENTLY_ADDED),
+            offlineNotice = notice,
+        )
+    }
 
     fun onResume() {
         loadApps()
@@ -85,10 +151,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val machineId = prefs.getString(KEY_MACHINE_ID, null)
             val serverToken = secrets.get(SECRET_SERVER_TOKEN)
             if (machineId == null || serverToken == null) {
-                _state.update { it.copy(plex = PlexState.SignedOut) }
+                status.value = Status.SignedOut
                 return@launch
             }
-            if (_state.value.plex !is PlexState.Ready) _state.update { it.copy(plex = PlexState.Loading) }
 
             try {
                 val server = api ?: connect(machineId, serverToken)
@@ -97,32 +162,47 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     val b = async { server.recentlyAdded() }
                     a.await() to b.await()
                 }
-                _state.update {
-                    it.copy(
-                        plex = PlexState.Ready(
-                            serverName = prefs.getString(KEY_SERVER_NAME, null) ?: "Plex",
-                            machineId = machineId,
-                            continueWatching = onDeck.map { item -> Poster(item, server.posterUrl(item.posterPath)) },
-                            recentlyAdded = recent.map { item -> Poster(item, server.posterUrl(item.posterPath)) },
-                        ),
-                    )
-                }
+                val now = System.currentTimeMillis()
+                rows.replaceRow(Rows.CONTINUE_WATCHING, onDeck.mapIndexed { i, item -> RowItemEntity.from(Rows.CONTINUE_WATCHING, i, item, now) })
+                rows.replaceRow(Rows.RECENTLY_ADDED, recent.mapIndexed { i, item -> RowItemEntity.from(Rows.RECENTLY_ADDED, i, item, now) })
+                status.value = Status.Online
                 lastRefresh = SystemClock.elapsedRealtime()
+                prefetchImages(server.base, onDeck + recent)
             } catch (e: HttpStatusException) {
                 api = null
                 if (e.code == 401) {
-                    // Token revoked from the Plex account page: forget it and ask to sign in again.
+                    // Token revoked from the Plex account page: forget everything, ask to sign in again.
                     forgetPlex()
                 } else {
-                    _state.update { it.copy(plex = PlexState.Error("Plex server answered with an error (${e.code}).")) }
+                    status.value = Status.Unreachable("Plex server answered with an error (${e.code}).")
                 }
             } catch (e: IOException) {
                 api = null
-                _state.update { it.copy(plex = PlexState.Error("Can't reach your Plex server. Is it on?")) }
+                status.value = Status.Unreachable("Can't reach your Plex server. Is it on?")
             } catch (e: PlexSetupException) {
                 api = null
-                _state.update { it.copy(plex = PlexState.Error(e.message ?: "Plex is not set up.")) }
+                status.value = Status.Unreachable(e.message ?: "Plex is not set up.")
             }
+        }
+    }
+
+    /**
+     * Downloads posters and hero backgrounds to the disk cache in the background, so moving
+     * focus shows the background from local storage instead of waiting for the network.
+     * Memory cache is skipped here: only what's on screen gets decoded into RAM.
+     */
+    private fun prefetchImages(base: String, items: List<PlexItem>) {
+        val context = getApplication<Application>()
+        val loader = context.imageLoader
+        val urls = items.flatMap { listOf(PlexImages.poster(base, it.posterPath), PlexImages.backdrop(base, it.artPath)) }
+        urls.filterNotNull().distinct().forEach { url ->
+            loader.enqueue(
+                ImageRequest.Builder(context)
+                    .data(url)
+                    .memoryCachePolicy(CachePolicy.DISABLED)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .build(),
+            )
         }
     }
 
@@ -186,6 +266,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             .putString(KEY_SERVER_URI, uri)
             .apply()
         api = null
+        status.value = Status.Loading
         _state.update { it.copy(signIn = null) }
         refreshPlex()
     }
@@ -195,18 +276,27 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(signIn = null) }
     }
 
-    /** Removes every Plex secret from the box. Revoke the device on plex.tv too for a full sign-out. */
+    /** Removes every Plex secret, the cached rows and cached images from the box. */
     fun signOut() {
+        refreshJob?.cancel()
         forgetPlex()
     }
 
+    @OptIn(ExperimentalCoilApi::class)
     private fun forgetPlex() {
-        refreshJob?.cancel()
         secrets.clear()
         prefs.edit().remove(KEY_MACHINE_ID).remove(KEY_SERVER_NAME).remove(KEY_SERVER_URI).apply()
         Http.plexAuth.clear()
         api = null
-        _state.update { it.copy(plex = PlexState.SignedOut) }
+        status.value = Status.SignedOut
+        val context = getApplication<Application>()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                rows.clear()
+                context.imageLoader.memoryCache?.clear()
+                context.imageLoader.diskCache?.clear()
+            }
+        }
     }
 
     private fun clientId(): String =

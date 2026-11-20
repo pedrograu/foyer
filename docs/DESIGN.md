@@ -11,18 +11,27 @@
 
 ```
 MainActivity (HOME intent filter)
- └─ HomeViewModel ── state ──> HomeScreen / SignInScreen  (Compose for TV)
+ └─ HomeViewModel ── state ──> HomeScreen (hero + rows) / SignInScreen   (Compose for TV)
       ├─ AppRepository        installed TV apps (LEANBACK_LAUNCHER)
       ├─ PlexAccount          plex.tv: PIN sign-in, server discovery
-      ├─ PlexServerApi        your server: onDeck, recentlyAdded, poster URLs
+      ├─ PlexServerApi        your server: onDeck, recentlyAdded
+      ├─ PlexCacheDb (Room)   SQLite copy of the rows: the screen always draws from here
+      ├─ PlexImages           token-free, server-resized poster / backdrop URLs
       ├─ TokenStore           Keystore-encrypted secrets
       └─ Http                 shared OkHttp client + PlexAuthInterceptor
 ```
 
+Data flow: **server → SQLite → screen**. A refresh writes each row to the database in one
+transaction, and the screen observes the database. A slow or offline server never blanks
+the home screen.
+
 | Code | Role |
 |---|---|
 | `MainActivity` | Registered as `HOME`. Back does nothing on the home screen. |
-| `HomeViewModel` | Loads apps on every resume; refreshes Plex at most every 2 minutes. |
+| `HomeViewModel` | Loads apps on every resume; refreshes Plex at most every 2 minutes; combines cached rows with the connection status. |
+| `data/PlexCache` | Room database (`row_items` table): titles, summaries, image paths, progress. |
+| `ui/HomeScreen` | Hero area (backdrop + details), poster rows, apps row. |
+| `ui/HeroText` | Metadata line ("S2 · E4 … · TV-14 · 52m · ★ 8.4"), time left. |
 | `apps/AppRepository` | Lists apps with a TV launcher entry, with their 16:9 banners. |
 | `plex/PlexClient` | `PlexAccount` (plex.tv) and `PlexServerApi` (your server). |
 | `plex/PlexParsing` | Pure JSON parsing, unit-tested. |
@@ -32,6 +41,38 @@ MainActivity (HOME intent filter)
 
 Each home-screen row has one data source. Adding a YouTube row later means
 adding one more source and one more row, without changing the rest.
+
+## Hero area
+
+- When a poster gets focus, the top of the screen shows that title's **background art**
+  (Plex `art`, or the show's art for episodes). It also shows the title, a metadata line, the
+  time left and 3 lines of summary.
+- The art is darkened towards the left and bottom with gradients, so text and rows stay
+  readable on any image. It is not blurred: a real-time blur is expensive on this hardware.
+- The background only changes once focus has **rested 250 ms** on a title, so holding an
+  arrow key doesn't load an image per poster. Changes cross-fade over 450 ms.
+- Moving onto the Apps row fades back to the plain background.
+
+## Caching and memory (2 GB RAM)
+
+The scarce resource is RAM, not storage, so the box keeps a lot on disk and little in memory.
+
+| What | Where | Size |
+|---|---|---|
+| Row contents (titles, summaries, image paths, progress) | SQLite via Room, app-private storage | a few hundred KB |
+| Posters and backgrounds (raw JPEG bytes) | Coil disk cache, app-private cache dir | up to 200 MB |
+| Decoded images on screen | Coil memory cache | ≤ 15% of the app's heap |
+
+- After each refresh, every poster (300×450) and background (960×540) in the rows is
+  **pre-downloaded to disk** (memory cache bypassed). Focus changes then decode from flash,
+  with no network wait.
+- Images are resized **by the Plex server** (`/photo/:/transcode`), so the box never
+  downloads or decodes full-size artwork. A 960×540 background is about 2 MB decoded,
+  against 8 MB at 1080p.
+- At start-up the image interceptor is authorized from the cached server address, so cached
+  posters and backgrounds show before the first refresh finishes.
+- The database is a cache: on a schema change it is rebuilt from the server
+  (`fallbackToDestructiveMigration`).
 
 ## Plex sign-in (plex.tv/link)
 
@@ -56,6 +97,7 @@ The box never sees your Plex password, and you never see or copy the token.
 | Sent to the wrong host | The interceptor adds it only for HTTPS requests to the selected server's host. |
 | Committed to git | Never in source; `.gitignore` excludes local config, keystores and `.env` files. |
 | Token revoked or stolen | "Sign out of Plex" wipes it from the box. Revoke it at plex.tv → Authorized Devices. A 401 from the server also wipes it. |
+| Cache reveals what you watch | The cache holds no tokens and no full URLs, lives in app-private storage, and is excluded from backups. Sign-out (or a 401) deletes the database and both image caches. |
 
 The app asks only for the `INTERNET` permission.
 
@@ -67,16 +109,18 @@ The app asks only for the `INTERNET` permission.
   ("DNS rebinding protection"). In that case either allow `plex.direct` on the router, or
   the server is reached through its remote HTTPS address.
 - **One server**: the first owned server is used. Choosing between several servers comes later.
-- **No offline cache** of the rows yet. Posters are cached on disk (64 MB), but the lists are
-  reloaded at each start.
+- **Selecting a poster while offline** still tries to open Plex, which will report that
+  the server is unavailable.
 - **Remote shortcut buttons** (YouTube, Prime Video, Apps) do nothing once the stock launcher
   is off. CleanYourTV solves this with an accessibility service; that's a candidate for a
   later iteration.
 
 ## Roadmap
 
-1. **v0.1 (this)**: Home + Apps row + Plex sign-in + Continue Watching / Recently Added.
-2. Test on the box; fix the Plex deep link; signed release build.
-3. Offline cache of rows; server picker; per-library rows (Movies, TV Shows).
-4. YouTube row (channel RSS feeds or YouTube subscriptions).
-5. Remote button mapping.
+1. **v0.1**: Home + Apps row + Plex sign-in + Continue Watching / Recently Added.
+2. **v0.2 (this)**: hero area with background art; SQLite cache; images pre-downloaded to disk;
+   screenshots.
+3. Test on the box; fix the Plex deep link; signed release build.
+4. Server picker; per-library rows (Movies, TV Shows).
+5. YouTube row (channel RSS feeds or YouTube subscriptions).
+6. Remote button mapping.

@@ -71,25 +71,12 @@ class PlexAccount(private val http: OkHttpClient, private val clientId: String) 
  */
 class PlexServerApi(private val http: OkHttpClient, baseUri: String) {
 
-    private val base = baseUri.trimEnd('/')
+    val base = baseUri.trimEnd('/')
     val host: String = base.toHttpUrl().host
 
     suspend fun continueWatching(): List<PlexItem> = items("/library/onDeck")
 
     suspend fun recentlyAdded(): List<PlexItem> = items("/library/recentlyAdded")
-
-    /** Poster URL resized by the server, so the box only downloads small images. */
-    fun posterUrl(path: String?, width: Int = 300, height: Int = 450): String? {
-        if (path.isNullOrBlank()) return null
-        return "$base/photo/:/transcode".toHttpUrl().newBuilder()
-            .addQueryParameter("width", width.toString())
-            .addQueryParameter("height", height.toString())
-            .addQueryParameter("minSize", "1")
-            .addQueryParameter("upscale", "1")
-            .addQueryParameter("url", path)
-            .build()
-            .toString()
-    }
 
     private suspend fun items(path: String): List<PlexItem> {
         val url = "$base$path".toHttpUrl().newBuilder()
