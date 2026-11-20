@@ -22,22 +22,12 @@ YouTube rows are planned for a later iteration.
 
 ## Requirements
 
-|  | Minimum | Recommended |
-|---|---|---|
-| **Device** | Android TV or Google TV with a D-pad remote | Google TV |
-| **Android version** | 8.0 (API 26) | 10 or newer: the Home app can be switched with one `adb` command |
-| **RAM** | 1 GB | 2 GB or more |
-| **Free storage** | 250 MB (app + image cache) | 500 MB |
-| **Network** | Wi-Fi | Wired Ethernet or 5 GHz Wi-Fi |
-| **Plex** | A Plex account and a Plex Media Server reachable over HTTPS | Server on the same home network, plus the Plex app on the TV to play titles |
-| **Screen** | 720p | 1080p or 4K |
+- **Android TV or Google TV, Android 8.0 or newer.** TVs and streaming boxes both work.
+- **A Plex Media Server** and the Plex app installed on the TV to play titles.
 
-These are the levels the code is designed for (minSdk 26; images and caches sized for low-RAM
-devices), not results from testing on hardware.
-
-**About HTTPS:** TV Home only sends your Plex token over encrypted connections. Plex servers
-provide them by default through `*.plex.direct` addresses. If your router blocks those
-("DNS rebinding protection"), allow `plex.direct` in the router's settings.
+TV Home only sends your Plex token over encrypted connections. Plex servers provide them by
+default through `*.plex.direct` addresses. If your router blocks those ("DNS rebinding
+protection"), allow `plex.direct` in the router's settings.
 
 ## Screens
 
