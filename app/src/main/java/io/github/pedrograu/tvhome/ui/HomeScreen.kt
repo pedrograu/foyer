@@ -724,16 +724,23 @@ private fun TopBar(
             // Home and one tab per library; they scroll sideways if they don't all fit.
             Box(Modifier.weight(1f).padding(start = 16.dp), contentAlignment = Alignment.CenterEnd) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    SearchButton(state.search != null, actions.openSearch, Modifier.focusRequester(requester("search")))
+                    // A tab, Home or search replaces whatever is open, a show page included.
+                    val onPage = state.showPage == null && state.search == null
+                    SearchButton(state.search != null && state.showPage == null, {
+                        actions.closeShow()
+                        actions.openSearch()
+                    }, Modifier.focusRequester(requester("search")))
                     Spacer(Modifier.width(4.dp))
-                    TabPill("Home", state.tab == null && state.search == null) {
+                    TabPill("Home", state.tab == null && onPage) {
+                        actions.closeShow()
                         actions.closeSearch()
                         actions.showTab(null)
                     }
                     state.library.visible.forEach { section ->
                         key(section.key) {
                             Spacer(Modifier.width(4.dp))
-                            TabPill(section.title, state.tab == section.key && state.search == null) {
+                            TabPill(section.title, state.tab == section.key && onPage) {
+                                actions.closeShow()
                                 actions.closeSearch()
                                 actions.showTab(section.key)
                             }
