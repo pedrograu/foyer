@@ -32,6 +32,7 @@ import com.android.resources.ScreenOrientation
 import io.github.pedrograu.tvhome.HomeState
 import io.github.pedrograu.tvhome.LibraryState
 import io.github.pedrograu.tvhome.SectionContent
+import io.github.pedrograu.tvhome.ShowPage
 import io.github.pedrograu.tvhome.plex.PlexSection
 import io.github.pedrograu.tvhome.PlexState
 import io.github.pedrograu.tvhome.Poster
@@ -82,7 +83,8 @@ class ScreenshotTest {
         // Warm the memory cache so every image is drawn in the first (and only) rendered frame,
         // including the ones inside lazy rows.
         val art = FakeArt(context)
-        val posters = ready().let { it.continueWatching + it.recentlyAdded } + library().content.values.flatMap { it.all + it.newest }
+        val posters = ready().let { it.continueWatching + it.recentlyAdded } + library().content.values.flatMap { it.all + it.newest } +
+            showPage().let { listOfNotNull(it.show) + it.episodes }
         posters.flatMap { listOf(it.cardUrl, it.backdropUrl, it.posterUrl) }.filterNotNull().forEach { url ->
             loader.memoryCache!![MemoryCache.Key(url)] = MemoryCache.Value(art.render(url))
         }
@@ -96,6 +98,11 @@ class ScreenshotTest {
     @Test
     fun movies() = snap {
         HomeState(apps = apps, plex = ready(), tab = "1", library = library()).let { HomeScreen(it, noActions, clock = clock) }
+    }
+
+    @Test
+    fun show() = snap {
+        HomeScreen(HomeState(apps = apps, plex = ready(), tab = "2", library = library(), showPage = showPage()), noActions, clock = clock)
     }
 
     @Test
@@ -150,6 +157,8 @@ class ScreenshotTest {
         paparazzi.snapshot(view, offsetMillis = 1_000)
     }
 
+    private val SHOW_SUMMARY = "Two strangers share a remote lighthouse through one long winter, and the logbook left by the keepers before them."
+
     private val clock = Calendar.getInstance().apply { set(2026, Calendar.NOVEMBER, 20, 20, 45, 0) }.time
 
     private val noActions = HomeActions({}, {}, {}, {}, {}, {})
@@ -203,6 +212,24 @@ class ScreenshotTest {
         ),
         offlineNotice = if (offline) "Offline · showing saved rows" else null,
     )
+
+    /** An invented show with three seasons; the second is open, its fifth episode in progress. */
+    private fun showPage(): ShowPage {
+        fun item(key: String, type: String, title: String, index: Int? = null, ep: String? = null, progress: Float? = null, watched: Boolean = false) =
+            PlexItem(ratingKey = key, type = type, title = title, subtitle = if (type == "season") "Season $index" else ep?.let { "S2 · E$index  $it" },
+                episodeTitle = ep, posterPath = null, artPath = "/a/show", summary = if (type == "show") SHOW_SUMMARY else null,
+                year = 2023, contentRating = "TV-14", rating = if (type == "show") 8.6f else null, durationMs = 48 * 60_000L,
+                progress = progress, watched = watched, index = index, seasonKey = if (ep != null) "s2" else null)
+        val show = item("show", "show", "Lighthouse Keepers")
+        val episodes = listOf("Low Water", "The Lamp Room", "Fog Bell", "Supply Run", "Northern Light", "Two Keepers", "Last Ferry")
+            .mapIndexed { i, t -> item("e$i", "episode", "Lighthouse Keepers", index = i + 1, ep = t, progress = if (i == 4) 0.3f else null, watched = i < 4) }
+        fun poster(it: PlexItem) = Poster(it, cardUrl = "card:${it.ratingKey}", backdropUrl = "art:show")
+        return ShowPage(
+            showKey = "show", seasonKey = "s2", show = poster(show), next = poster(episodes[4]),
+            seasons = (1..3).map { poster(item("s$it", "season", "Lighthouse Keepers", index = it)) },
+            episodes = episodes.map(::poster),
+        )
+    }
 
     /** An invented movie library, A–Z, the newest few on top. */
     private fun library(): LibraryState {

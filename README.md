@@ -8,6 +8,11 @@ A small, ad-free home screen for Android TV and Google TV, built around Plex.
   focused title's background art, logo, details and summary. The screen's colours follow the art.
 - **A tab per Plex library** (movies and TV): the whole library as posters, A–Z, with a letter
   strip to jump. Choose which libraries appear in Menu → Libraries.
+- **Show pages**: a show's seasons and episodes, with one button to resume or play the next
+  episode.
+- **Search** your Plex library (🔍 in the top bar), and **hold OK on a title** to play it from the
+  beginning, mark it watched or unwatched, or go to its show.
+- **TV inputs**: on TVs with HDMI inputs, switch to them from the menu (☰ → Inputs).
 - **Your apps**: your favourites as icons in the top bar, and all of them in a row.
 - **Nothing else**: no ads, no Google recommendations, no tracking. It only talks to `plex.tv`
   (to sign in) and to your own Plex server.
@@ -95,6 +100,8 @@ Settings button or the remote's settings button.
 | **Sign in** with a code at plex.tv/link: no password typed on the TV. | **Signed out**: apps still work; one button to connect Plex. |
 | ![A library tab: a row of recently added movies above an A–Z poster grid, with a letter strip on the right](docs/images/library.png) | ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) |
 | **A library tab**: newest first, then everything A–Z; jump with the letter strip. | **Server off**: rows, artwork and backgrounds come from the local cache. |
+| ![A show page: the show's details, a "Resume S2 · E5" button, season pills and the season's episodes](docs/images/show.png) | |
+| **A show page**: resume with one button, or pick a season and an episode. | |
 
 The pictures are rendered from the app's real code. Titles and artwork are sample data.
 
@@ -116,7 +123,7 @@ The pictures are rendered from the app's real code. Titles and artwork are sampl
 Requirements: JDK 17–21 and the Android SDK, platform 35.
 
 ```bash
-./gradlew testDebugUnitTest assembleDebug    # app tests + APK in app/build/outputs/apk/debug/
+./gradlew testDebugUnitTest assembleRelease  # app tests + APK in app/build/outputs/apk/release/
 tools/test/run.sh                            # tests tools/tvhome.sh against a simulated TV
 ```
 

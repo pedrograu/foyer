@@ -33,6 +33,9 @@ data class RowItemEntity(
     val stillPath: String?,
     val sortTitle: String?,
     val addedAt: Long?,
+    val watched: Boolean,
+    val itemIndex: Int?,
+    val seasonKey: String?,
     val summary: String?,
     val year: Int?,
     val contentRating: String?,
@@ -53,6 +56,9 @@ data class RowItemEntity(
         stillPath = stillPath,
         sortTitle = sortTitle,
         addedAt = addedAt,
+        watched = watched,
+        index = itemIndex,
+        seasonKey = seasonKey,
         summary = summary,
         year = year,
         contentRating = contentRating,
@@ -76,6 +82,9 @@ data class RowItemEntity(
             stillPath = item.stillPath,
             sortTitle = item.sortTitle,
             addedAt = item.addedAt,
+            watched = item.watched,
+            itemIndex = item.index,
+            seasonKey = item.seasonKey,
             summary = item.summary,
             year = item.year,
             contentRating = item.contentRating,
@@ -114,7 +123,7 @@ interface RowDao {
     suspend fun clear()
 }
 
-@Database(entities = [RowItemEntity::class], version = 3, exportSchema = false)
+@Database(entities = [RowItemEntity::class], version = 4, exportSchema = false)
 abstract class PlexCacheDb : RoomDatabase() {
 
     abstract fun rows(): RowDao
@@ -139,6 +148,12 @@ object Rows {
 
     /** A whole Plex library, for its tab. */
     fun library(sectionKey: String) = "library:$sectionKey"
+
+    /** A show page: the show itself, its next episode, its seasons, and a season's episodes. */
+    fun show(showKey: String) = "show:$showKey"
+    fun onDeck(showKey: String) = "ondeck:$showKey"
+    fun seasons(showKey: String) = "seasons:$showKey"
+    fun episodes(seasonKey: String) = "episodes:$seasonKey"
 
     /** The library key of a [library] row name, or null for other rows. */
     fun libraryKey(row: String): String? = row.removePrefix("library:").takeIf { row.startsWith("library:") }

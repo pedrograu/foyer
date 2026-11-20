@@ -31,8 +31,10 @@ points, stop, say exactly what to do, and wait for them to confirm.
 - `adb` (Android platform-tools). If it's missing, install it: `brew install android-platform-tools`
   on macOS, the `android-tools-adb`/`android-tools` package on Linux, or the platform-tools
   zip from developer.android.com on Windows.
-- The APK. Use `app/build/outputs/apk/debug/app-debug.apk` if it exists, or a path the user
-  gives you. Otherwise build it with `./gradlew assembleDebug`. That needs JDK 17–21 and the
+- The APK. Build the optimized one with `./gradlew assembleRelease`
+  (`app/build/outputs/apk/release/app-release.apk`, which `install` picks by default), or use a
+  path the user gives you. The debug build works but is far too slow on TV hardware. Building
+  needs JDK 17–21 and the
   Android SDK (platform 35); install them if missing, and ask the user first, because the SDK is
   a large download.
 

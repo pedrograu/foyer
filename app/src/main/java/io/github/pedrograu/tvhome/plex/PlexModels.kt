@@ -46,6 +46,12 @@ data class PlexItem(
     val sortTitle: String? = null,
     /** When it was added to the library, in seconds since 1970. */
     val addedAt: Long? = null,
+    /** Fully watched (a movie or episode played to the end; every episode of a season or show). */
+    val watched: Boolean = false,
+    /** A season's or episode's number (season 0 is "Specials"). */
+    val index: Int? = null,
+    /** For episodes, their season's ratingKey. */
+    val seasonKey: String? = null,
     val summary: String? = null,
     val year: Int? = null,
     /** Age rating such as "PG-13" or "TV-MA". */

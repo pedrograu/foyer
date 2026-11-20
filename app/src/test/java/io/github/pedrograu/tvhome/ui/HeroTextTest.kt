@@ -60,6 +60,30 @@ class HeroTextTest {
     }
 
     @Test
+    fun playButtonLabel() {
+        assertEquals("Resume S2 · E4", HeroText.playLabel(episode))
+        assertEquals("Play S2 · E4", HeroText.playLabel(episode.copy(progress = null)))
+        assertEquals("Play", HeroText.playLabel(null))
+    }
+
+    @Test
+    fun episodeCardLine() {
+        assertEquals("E4 · 1h 52m", HeroText.episodeLine(episode.copy(index = 4)))
+        assertEquals("E4", HeroText.episodeLine(episode.copy(index = 4, durationMs = null)))
+    }
+
+    @Test
+    fun showPageOpensOnTheRightSeason() {
+        fun season(key: String, index: Int) = movie.copy(ratingKey = key, type = "season", index = index)
+        val seasons = listOf(season("s0", 0), season("s1", 1), season("s2", 2))
+        assertEquals("s2", HeroText.initialSeason(seasons, preferred = "s2", next = null))
+        assertEquals("s2", HeroText.initialSeason(seasons, preferred = null, next = episode.copy(seasonKey = "s2")))
+        assertEquals("s1", HeroText.initialSeason(seasons, preferred = "gone", next = null)) // skips Specials
+        assertEquals("s0", HeroText.initialSeason(listOf(season("s0", 0)), null, null))
+        assertEquals(null, HeroText.initialSeason(emptyList(), null, null))
+    }
+
+    @Test
     fun remainingTime() {
         assertEquals("56 min left", HeroText.remaining(movie))
         assertNull(HeroText.remaining(movie.copy(progress = null)))

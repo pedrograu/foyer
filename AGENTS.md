@@ -26,7 +26,7 @@ Architecture and security notes: [docs/DESIGN.md](docs/DESIGN.md).
 
 ```bash
 ./gradlew testDebugUnitTest assembleDebug    # unit + screenshot tests, debug APK
-./gradlew assembleRelease                    # R8-shrunk release build (unsigned)
+./gradlew assembleRelease                    # R8-shrunk release build, the one to install on a TV
 tools/test/run.sh                            # tvhome.sh against a fake TV
 ```
 

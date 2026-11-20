@@ -21,8 +21,9 @@ object PlexIntents {
      * Resuming: Plex's own Continue Watching links add `offset=<seconds>`, so this does too
      * for titles in progress.
      */
-    fun open(context: Context, machineId: String, item: PlexItem): Boolean {
-        val deepLink = Intent(Intent.ACTION_VIEW, watchLink(machineId, item.ratingKey, resumeSeconds(item)))
+    fun open(context: Context, machineId: String, item: PlexItem, fromStart: Boolean = false): Boolean {
+        val offset = if (fromStart) null else resumeSeconds(item)
+        val deepLink = Intent(Intent.ACTION_VIEW, watchLink(machineId, item.ratingKey, offset))
             .setPackage(PLEX_PACKAGE)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 

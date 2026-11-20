@@ -80,7 +80,10 @@ internal fun LibraryScreen(
     content: SectionContent?,
     loading: Boolean,
     error: String?,
+    grid: LazyGridState,
+    requester: (String) -> FocusRequester,
     onOpen: (Poster) -> Unit,
+    onLongPress: (Poster) -> Unit = {},
     onRetry: () -> Unit,
 ) {
     val posters = content?.all.orEmpty()
@@ -100,7 +103,6 @@ internal fun LibraryScreen(
 
     val items = remember(posters) { posters.map { it.item } }
     val present = remember(items) { LibraryIndex.lettersPresent(items) }
-    val grid = remember(tab) { LazyGridState() }
     val scope = rememberCoroutineScope()
     val accent = remember { mutableStateOf(Palette.accent) }
     val headers = if (newest.isNotEmpty()) 2 else 1
@@ -144,7 +146,8 @@ internal fun LibraryScreen(
                     item(key = "newest", span = { GridItemSpan(maxLineSpan) }) {
                         // The row brings its own side margin, so it is drawn from the screen edge.
                         Box(Modifier.extendStart(MARGIN)) {
-                            CardRow("Recently Added", newest, accent, onOpen, onFocus = {}, firstFocus = null)
+                            CardRow("Recently Added", newest, accent, onOpen, onFocus = {}, firstFocus = null,
+                                onLongPress = onLongPress, requester = requester)
                         }
                     }
                 }
@@ -153,7 +156,12 @@ internal fun LibraryScreen(
                         modifier = Modifier.padding(top = 6.dp))
                 }
                 itemsIndexed(posters, key = { _, p -> "p" + p.item.ratingKey }) { index, poster ->
-                    PosterCard(poster, onOpen, if (index == jumpTo) Modifier.focusRequester(jumpFocus) else Modifier)
+                    PosterCard(
+                        poster, onOpen, onLongPress,
+                        Modifier
+                            .focusRequester(requester("poster:" + poster.item.ratingKey))
+                            .let { if (index == jumpTo) it.focusRequester(jumpFocus) else it },
+                    )
                 }
             }
             LetterStrip(present) { letter ->
@@ -181,10 +189,11 @@ internal fun LibraryScreen(
 
 /** A portrait poster card for the library grid, with watch progress for titles in progress. */
 @Composable
-private fun PosterCard(poster: Poster, onOpen: (Poster) -> Unit, modifier: Modifier = Modifier) {
+internal fun PosterCard(poster: Poster, onOpen: (Poster) -> Unit, onLongPress: (Poster) -> Unit, modifier: Modifier = Modifier) {
     val item = poster.item
     Card(
         onClick = { onOpen(poster) },
+        onLongClick = { onLongPress(poster) },
         modifier = modifier.fillMaxWidth().aspectRatio(2f / 3f),
         shape = CardDefaults.shape(CARD_SHAPE),
         scale = CardDefaults.scale(focusedScale = 1.08f),

@@ -54,6 +54,27 @@ object HeroText {
     fun summaryLead(item: PlexItem): String? =
         item.episodeTitle?.takeIf { item.type == "episode" && it.isNotBlank() }
 
+    /** The show page's main button: "Resume S2 · E5", "Play S2 · E5", or just "Play". */
+    fun playLabel(next: PlexItem?): String {
+        val label = next?.let { label(it) } ?: return "Play"
+        return if (next.progress != null) "Resume $label" else "Play $label"
+    }
+
+    /** Under an episode's title on its card: "E5 · 42m". */
+    fun episodeLine(item: PlexItem): String =
+        listOfNotNull(item.index?.let { "E$it" }, duration(item.durationMs)).joinToString(" · ")
+
+    /**
+     * Which season a show page opens on: the one asked for, else the next episode's season,
+     * else the first real season (skipping "Specials", season 0, if there is any other).
+     */
+    fun initialSeason(seasons: List<PlexItem>, preferred: String?, next: PlexItem?): String? {
+        val keys = seasons.map { it.ratingKey }
+        preferred?.takeIf { it in keys }?.let { return it }
+        next?.seasonKey?.takeIf { it in keys }?.let { return it }
+        return (seasons.firstOrNull { (it.index ?: 1) > 0 } ?: seasons.firstOrNull())?.ratingKey
+    }
+
     /** "38 min left" for items in progress. */
     fun remaining(item: PlexItem): String? {
         val duration = item.durationMs ?: return null

@@ -80,7 +80,8 @@ adding one more source and one more row, without changing the rest.
   named and ordered as on the server (music and photo libraries are left out). The pills
   scroll sideways if they don't fit. **Menu → Libraries** lists every such library with a
   check box to hide or show its tab (saved on the device). Back on a library tab returns to
-  Home. Focus stays on the pill, so tabs can be flipped through; Down enters the tab.
+  Home. A tab opens as soon as focus rests on its pill for 250 ms (no OK needed), so tabs can
+  be flipped through; sliding past pills doesn't load each library. Down enters the tab.
 - A tab shows the library's newest titles as a row of wide cards, then the whole library as
   an A–Z poster grid (7 columns), with a letter strip on the right ("#", A–Z; letters with no
   titles are dimmed and skipped). Holding Up or Down shows the current letter in large type.
@@ -95,6 +96,52 @@ adding one more source and one more row, without changing the rest.
   fails (giving up after 10 in a row), so one bad title doesn't hide a whole library.
 - Posters (220×330) load only as they scroll into view and are not pre-downloaded, since a
   library can hold thousands of titles; the disk cache keeps the ones already seen.
+
+## Show pages
+
+- Selecting a **show** (in a library tab) or a **season** (in Recently Added) opens its page
+  over the current tab; movies and episodes play straight away. Back closes the page and puts
+  focus back on the title that opened it (library tabs keep their scroll position).
+- The page shows the show's art, logo, details and summary, a **Resume / Play S2 · E5**
+  button for the next episode (Plex's "on deck" for the show, from
+  `/library/metadata/<show>?includeOnDeck=1`; the season's first episode if there is none),
+  season pills that open as soon as focus rests on them, and the open season's episodes
+  (still, number, title, length, progress, a tick when watched). It opens on the season asked
+  for, else the next episode's season, else the first season after "Specials".
+- Data flows like everything else: the show, its next episode, its seasons
+  (`/library/metadata/<show>/children`) and each season's episodes (`…/<season>/children`)
+  are saved in Room as rows `show:`, `ondeck:`, `seasons:` and `episodes:` plus the key, and
+  the page observes them. A show seen before appears at once while fresh data loads.
+- A whole show can't be sent to Plex's `plex://watch/video` link (Plex just opens its home
+  screen), which is why shows get their own page.
+
+## Search, title menu, inputs
+
+- **Search** (🔍 before the tabs) opens a text box; the TV's keyboard types into it and results
+  follow as you type, 400 ms after the last key (`/hubs/search`, movies and shows hubs only,
+  `PlexParsing.searchResults`). Back closes it.
+- **Holding OK on a title** opens a small menu: play from the beginning (titles in progress),
+  play or resume, mark watched or unwatched (`/:/scrobble` and `/:/unscrobble`; for a show or
+  season, every episode), go to the show (episodes and seasons). A menu opened by holding OK
+  ignores OK until it is pressed again inside it, so the release can't pick an entry.
+- **Inputs** (☰ → Inputs) lists the TV's pass-through inputs (`TvInputManager`, HDMI and
+  similar) and switches with a `TvContract` pass-through URI, which the system TV app opens.
+  Boxes without inputs (most streaming boxes) don't show the entry.
+- Wide cards show the title's **logo** when it has one, decoded small (240×68 px) from the
+  same file as the hero's.
+
+## Performance on TV hardware
+
+- Install the **release** build (`./gradlew assembleRelease`; `tvhome.sh install` picks it).
+  The debug build runs Compose several times slower, which on a low-end TV means seconds
+  per key press. The release build is signed with the computer's debug key, so it installs
+  over a debug build and keeps the Plex sign-in.
+- The hero background (picture plus two gradients) is drawn into its own cached layer
+  (`CompositingStrategy.Offscreen`), so focus animations don't redraw a full-screen picture
+  each frame; the window's own background is removed because the screen paints its own.
+  On a 2 GB Google TV this halved GPU time per frame.
+- Testing tip: on some TVs `adb screencap` stalls the GPU for about 5 s, and remote presses
+  sent meanwhile are lost or late. Wait a few seconds after a capture before pressing keys.
 
 ## Caching and memory (low-RAM devices)
 

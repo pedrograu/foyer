@@ -62,6 +62,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
@@ -107,9 +109,11 @@ import coil.request.SuccessResult
 import androidx.activity.compose.BackHandler
 import io.github.pedrograu.tvhome.HomeState
 import io.github.pedrograu.tvhome.LibraryState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import io.github.pedrograu.tvhome.PlexState
 import io.github.pedrograu.tvhome.Poster
 import io.github.pedrograu.tvhome.apps.AppEntry
+import io.github.pedrograu.tvhome.apps.TvInput
 import io.github.pedrograu.tvhome.apps.TopBarApps
 import io.github.pedrograu.tvhome.plex.PlexImages
 import kotlinx.coroutines.delay
@@ -129,7 +133,21 @@ class HomeActions(
     val showTab: (String?) -> Unit = {},
     val refreshLibrary: (String) -> Unit = {},
     val toggleLibrary: (String) -> Unit = {},
+    val selectSeason: (String) -> Unit = {},
+    val closeShow: () -> Unit = {},
+    val retryShow: () -> Unit = {},
+    val playFromStart: (Poster) -> Unit = {},
+    val setWatched: (Poster, Boolean) -> Unit = { _, _ -> },
+    val goToShow: (Poster) -> Unit = {},
+    val clearNotice: () -> Unit = {},
+    val openSearch: () -> Unit = {},
+    val switchInput: (TvInput) -> Unit = {},
+    val closeSearch: () -> Unit = {},
+    val search: (String) -> Unit = {},
 )
+
+/** How long focus rests on a tab before it opens. */
+private const val TAB_FOCUS_DELAY_MS = 250L
 
 /** Wait for the remote to pause before swapping the background (no image per card scrolled past). */
 private const val HERO_DELAY_MS = 250L
@@ -138,7 +156,7 @@ private val LOGO_HEIGHT = 96.dp
 
 /** Side margin of the screen. Rows scroll through it, so cards slide off the screen edge. */
 internal val MARGIN = 48.dp
-private val CARD_WIDTH = 168.dp
+internal val CARD_WIDTH = 168.dp
 internal val CARD_SHAPE = RoundedCornerShape(8.dp)
 internal val PILL_SHAPE = RoundedCornerShape(50)
 
@@ -176,7 +194,13 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
     // Screen colours follow the hero's art, fading over 600 ms. They are read only while
     // drawing (State, not values), so the fade repaints without recomposing the rows.
     val context = LocalContext.current
-    val heroArt = if (state.tab == null) hero?.backdropUrl else null
+    val showPage = state.showPage
+    val heroArt = when {
+        showPage != null -> showPage.show?.backdropUrl
+        state.search != null -> null
+        state.tab == null -> hero?.backdropUrl
+        else -> null
+    }
     val artTheme by produceState<ArtColors.Theme?>(initialValue = null, heroArt) {
         value = heroArt?.let { loadArtTheme(context, it) }
     }
@@ -203,6 +227,16 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
     var editing by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf<Int?>(null) } // the free place being filled
     var choosingLibraries by remember { mutableStateOf(false) }
+    var choosingInput by remember { mutableStateOf(false) }
+    var titleMenu by remember { mutableStateOf<Poster?>(null) }
+    val openTitleMenu: (Poster) -> Unit = { titleMenu = it }
+    val toast = LocalContext.current
+    LaunchedEffect(state.notice) {
+        state.notice?.let {
+            Toast.makeText(toast, it, Toast.LENGTH_SHORT).show()
+            actions.clearNotice()
+        }
+    }
     val okPressed = remember { BooleanArray(1) }
     val startEditing: (AppEntry) -> Unit = start@{ app ->
         val pkg = app.packageName
@@ -244,11 +278,33 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
         true // while editing, every key belongs to the edit
     }
 
-    // Back on the Movies or TV Shows tab returns to Home.
-    BackHandler(enabled = state.tab != null) {
+    // Back on the search screen closes it.
+    BackHandler(enabled = state.search != null && showPage == null) {
+        actions.closeSearch()
+        focusOn("search")
+    }
+    // Back on a library tab returns to Home.
+    BackHandler(enabled = state.tab != null && showPage == null && state.search == null) {
         actions.showTab(null)
         focusOn("home")
     }
+    // Back on a show page closes it and gives focus back to the title that opened it.
+    BackHandler(enabled = showPage != null) {
+        val from = showPage?.returnTo
+        actions.closeShow()
+        focusOn(from?.let { "poster:$it" } ?: "home")
+    }
+    // The show page's Play button takes focus once the show has loaded.
+    val playFocus = remember { FocusRequester() }
+    val showLoaded = showPage?.show != null
+    LaunchedEffect(showPage?.showKey, showLoaded) {
+        if (showLoaded) {
+            withFrameNanos { }
+            runCatching { playFocus.requestFocus() }
+        }
+    }
+    // Each library tab keeps its scroll position, also while a show page is open over it.
+    val gridStates = remember { mutableMapOf<String, LazyGridState>() }
 
     LaunchedEffect(focusTarget) {
         if (focusTarget != null) {
@@ -258,16 +314,28 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
     }
 
     Box(Modifier.fillMaxSize().drawBehind { drawRect(background.value) }) {
-        if (plex is PlexState.Ready && state.tab == null) Backdrop(hero?.backdropUrl, background)
+        if (plex is PlexState.Ready && showPage != null) {
+            Backdrop(showPage.show?.backdropUrl, background)
+        } else if (plex is PlexState.Ready && state.tab == null && state.search == null) {
+            Backdrop(hero?.backdropUrl, background)
+        }
 
         Column(Modifier.fillMaxSize().padding(top = 20.dp)) {
             TopBar(state, actions, clock, editing = editing, onLongPress = startEditing, onEditKey = editKey,
-                onAddApp = { picking = it }, onLibraries = { choosingLibraries = true }, requester = requester,
+                onAddApp = { picking = it }, onLibraries = { choosingLibraries = true }, onInputs = { choosingInput = true },
+                requester = requester,
                 modifier = Modifier.padding(horizontal = MARGIN))
             val section = state.library.sections.find { it.key == state.tab }
-            if (plex is PlexState.Ready && section != null) {
+            if (plex is PlexState.Ready && showPage != null) {
+                ShowScreen(showPage, accent, playFocus, actions.openPoster, actions.selectSeason, actions.retryShow,
+                    onLongPress = openTitleMenu, requester = requester)
+            } else if (plex is PlexState.Ready && state.search != null) {
+                SearchScreen(state.search, actions.search, actions.openPoster, openTitleMenu, requester)
+            } else if (plex is PlexState.Ready && section != null) {
                 val lib = state.library
-                LibraryScreen(section, lib.content[section.key], section.key in lib.loading, lib.error, actions.openPoster) {
+                val grid = gridStates.getOrPut(section.key) { LazyGridState() }
+                LibraryScreen(section, lib.content[section.key], section.key in lib.loading, lib.error, grid, requester, actions.openPoster,
+                    onLongPress = openTitleMenu) {
                     actions.refreshLibrary(section.key)
                 }
             } else {
@@ -294,13 +362,15 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
                         if (plex.continueWatching.isNotEmpty()) item("cw") {
                             keepRowSpec {
                                 CardRow("Continue Watching", plex.continueWatching, accent, actions.openPoster,
-                                    onFocus = focusPoster, firstFocus = if (focusTarget == "cw") firstItem else null)
+                                    onFocus = focusPoster, firstFocus = if (focusTarget == "cw") firstItem else null,
+                                    onLongPress = openTitleMenu, requester = requester)
                             }()
                         }
                         if (plex.recentlyAdded.isNotEmpty()) item("ra") {
                             keepRowSpec {
                                 CardRow("Recently Added", plex.recentlyAdded, accent, actions.openPoster,
-                                    onFocus = focusPoster, firstFocus = if (focusTarget == "ra") firstItem else null)
+                                    onFocus = focusPoster, firstFocus = if (focusTarget == "ra") firstItem else null,
+                                    onLongPress = openTitleMenu, requester = requester)
                             }()
                         }
                     }
@@ -329,6 +399,24 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
         (plex as? PlexState.Ready)?.offlineNotice?.let {
             Text(it, color = Palette.warn, fontSize = 13.sp, maxLines = 1,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 66.dp, end = MARGIN))
+        }
+
+        titleMenu?.let { poster ->
+            TitleMenu(poster, actions, onDismiss = {
+                titleMenu = null
+                focusOn("poster:" + poster.item.ratingKey)
+            })
+        }
+
+        if (choosingInput) {
+            val close = {
+                choosingInput = false
+                focusOn("menu")
+            }
+            Popup(alignment = Alignment.TopEnd, offset = IntOffset(-with(LocalDensity.current) { MARGIN.roundToPx() }, 0),
+                onDismissRequest = close, properties = PopupProperties(focusable = true)) {
+                MenuList("Inputs", state.inputs.map { input -> input.label to { close(); actions.switchInput(input) } })
+            }
         }
 
         if (choosingLibraries) {
@@ -419,6 +507,26 @@ private fun AppGlyph(app: AppEntry, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * What can be done with a title besides opening it: play from the start (when in progress),
+ * mark it watched or unwatched, and go to its show (episodes and seasons).
+ */
+@Composable
+private fun TitleMenu(poster: Poster, actions: HomeActions, onDismiss: () -> Unit) {
+    val item = poster.item
+    val playable = item.type == "movie" || item.type == "episode"
+    val entries = buildList<Pair<String, () -> Unit>> {
+        if (playable && item.progress != null) add("Play from the beginning" to { actions.playFromStart(poster) })
+        if (playable) add((if (item.progress != null) "Resume" else "Play") to { actions.openPoster(poster) })
+        if (!playable) add("Open" to { actions.openPoster(poster) })
+        add((if (item.watched) "Mark as unwatched" else "Mark as watched") to { actions.setWatched(poster, !item.watched) })
+        if ((item.type == "episode" || item.type == "season") && item.showKey != null) add("Go to show" to { actions.goToShow(poster) })
+    }
+    Popup(alignment = Alignment.Center, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        MenuList(item.episodeTitle ?: item.title, entries.map { (text, action) -> text to { onDismiss(); action() } })
+    }
+}
+
 /** Height of a row's title above its cards. */
 private val ROW_TITLE_SPACE = 30.dp
 
@@ -440,7 +548,10 @@ private fun rowsOnTop(titleSpacePx: Float) = object : BringIntoViewSpec {
  */
 @Composable
 private fun Backdrop(url: String?, background: State<Color>) {
-    Box(Modifier.fillMaxWidth().fillMaxHeight(0.85f)) {
+    // Drawn into its own cached layer: focus animations elsewhere on screen then reuse it
+    // instead of redrawing a full-screen picture and two gradients each frame, which costs
+    // a low-end TV GPU most of its frame time.
+    Box(Modifier.fillMaxWidth().fillMaxHeight(0.85f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         Crossfade(targetState = url, animationSpec = tween(450), label = "backdrop", modifier = Modifier.fillMaxSize()) { target ->
             if (target != null) {
                 AsyncImage(
@@ -492,7 +603,7 @@ private suspend fun loadArtTheme(context: Context, url: String): ArtColors.Theme
 }
 
 @Composable
-private fun HeroDetails(poster: Poster?, modifier: Modifier = Modifier) {
+internal fun HeroDetails(poster: Poster?, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(0.55f), verticalArrangement = Arrangement.Bottom) {
         if (poster == null) return@Column
         val item = poster.item
@@ -580,6 +691,7 @@ private fun TopBar(
     onEditKey: (AppEntry, KeyEvent) -> Boolean,
     onAddApp: (place: Int) -> Unit,
     onLibraries: () -> Unit,
+    onInputs: () -> Unit,
     requester: (String) -> FocusRequester,
     modifier: Modifier = Modifier,
 ) {
@@ -612,11 +724,19 @@ private fun TopBar(
             // Home and one tab per library; they scroll sideways if they don't all fit.
             Box(Modifier.weight(1f).padding(start = 16.dp), contentAlignment = Alignment.CenterEnd) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    TabPill("Home", state.tab == null) { actions.showTab(null) }
+                    SearchButton(state.search != null, actions.openSearch, Modifier.focusRequester(requester("search")))
+                    Spacer(Modifier.width(4.dp))
+                    TabPill("Home", state.tab == null && state.search == null) {
+                        actions.closeSearch()
+                        actions.showTab(null)
+                    }
                     state.library.visible.forEach { section ->
                         key(section.key) {
                             Spacer(Modifier.width(4.dp))
-                            TabPill(section.title, state.tab == section.key) { actions.showTab(section.key) }
+                            TabPill(section.title, state.tab == section.key && state.search == null) {
+                                actions.closeSearch()
+                                actions.showTab(section.key)
+                            }
                         }
                     }
                 }
@@ -624,7 +744,8 @@ private fun TopBar(
             Spacer(Modifier.width(10.dp))
             MenuPill(
                 "Menu",
-                listOf(
+                listOfNotNull(
+                    ("Inputs" to onInputs).takeIf { state.inputs.isNotEmpty() },
                     "Refresh" to actions.refresh,
                     "Libraries" to onLibraries,
                     "Sign out of Plex" to actions.signOut,
@@ -806,9 +927,20 @@ private fun CheckMark(checked: Boolean, color: Color) {
 
 /** A tab in the top bar: plain text, a white pill when it is the current tab or focused. */
 @Composable
-private fun TabPill(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun TabPill(label: String, selected: Boolean, onSelect: () -> Unit) {
+    // A tab opens as soon as focus rests on it (like OK would), so tabs can be flipped through
+    // without pressing anything. The short wait means sliding across tabs on the way somewhere
+    // else doesn't load each library.
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(focused) {
+        if (focused && !selected) {
+            delay(TAB_FOCUS_DELAY_MS)
+            onSelect()
+        }
+    }
     Surface(
-        onClick = onClick,
+        onClick = onSelect,
+        modifier = Modifier.onFocusChanged { focused = it.isFocused },
         shape = ClickableSurfaceDefaults.shape(PILL_SHAPE),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (selected) Color.White.copy(alpha = 0.9f) else Color.Transparent,
@@ -839,6 +971,33 @@ private fun Pill(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
     ) {
         Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+    }
+}
+
+/** A round button with a drawn magnifying glass; opens search. */
+@Composable
+private fun SearchButton(selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(34.dp).semantics { contentDescription = "Search" },
+        shape = ClickableSurfaceDefaults.shape(CircleShape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) Color.White.copy(alpha = 0.9f) else Color.Transparent,
+            contentColor = if (selected) Palette.background else Palette.soft,
+            focusedContainerColor = Color.White,
+            focusedContentColor = Palette.background,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.15f),
+    ) {
+        val color = LocalContentColor.current
+        Box(Modifier.fillMaxSize().drawBehind {
+            val stroke = 1.8.dp.toPx()
+            val r = 5.dp.toPx()
+            val c = Offset(center.x - 1.5.dp.toPx(), center.y - 1.5.dp.toPx())
+            drawCircle(color, r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+            val d = r * 0.71f
+            drawLine(color, Offset(c.x + d, c.y + d), Offset(c.x + d + 4.dp.toPx(), c.y + d + 4.dp.toPx()), stroke, cap = StrokeCap.Round)
+        })
     }
 }
 
@@ -903,8 +1062,19 @@ private fun MenuList(title: String?, entries: List<Pair<String, () -> Unit>>) {
         withFrameNanos { }
         runCatching { first.requestFocus() }
     }
+    // A menu opened by holding OK gets that key's release: ignore OK until it is pressed here.
+    val okPressed = remember { BooleanArray(1) }
     Column(
-        Modifier.width(240.dp).background(Palette.surface, RoundedCornerShape(12.dp)).padding(8.dp),
+        Modifier
+            .onPreviewKeyEvent { e ->
+                val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                when {
+                    !ok -> false
+                    e.type == KeyEventType.KeyDown -> { okPressed[0] = true; false }
+                    else -> !okPressed[0]
+                }
+            }
+            .width(240.dp).background(Palette.surface, RoundedCornerShape(12.dp)).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         title?.let {
@@ -964,6 +1134,8 @@ internal fun CardRow(
     onFocus: (Poster) -> Unit,
     firstFocus: FocusRequester?,
     modifier: Modifier = Modifier,
+    onLongPress: (Poster) -> Unit = {},
+    requester: ((String) -> FocusRequester)? = null,
 ) {
     Column(modifier) {
         RowTitle(title)
@@ -973,7 +1145,9 @@ internal fun CardRow(
                     poster,
                     accent,
                     onClick = { onClick(poster) },
+                    onLongClick = { onLongPress(poster) },
                     modifier = Modifier
+                        .let { m -> requester?.let { m.focusRequester(it("poster:" + poster.item.ratingKey)) } ?: m }
                         .onFocusChanged { if (it.isFocused) onFocus(poster) }
                         .let { if (index == 0 && firstFocus != null) it.focusRequester(firstFocus) else it },
                 )
@@ -982,12 +1156,32 @@ internal fun CardRow(
     }
 }
 
+/** Logos on cards are decoded at this size (px): small, so a row of them costs little memory. */
+private const val CARD_LOGO_WIDTH = 240
+private const val CARD_LOGO_HEIGHT = 68
+
+/** The name in place of a logo that is loading or failed, at the bottom of the logo's space. */
+@Composable
+private fun CardTitle(title: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
+        Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /** Wide card: the title's art, its name and label over a dark fade, and watch progress. */
 @Composable
-private fun TitleCard(poster: Poster, accent: State<Color>, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun TitleCard(
+    poster: Poster,
+    accent: State<Color>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: () -> Unit = {},
+) {
     val item = poster.item
     Card(
         onClick = onClick,
+        onLongClick = onLongClick,
         modifier = modifier.width(CARD_WIDTH).aspectRatio(16f / 9f),
         shape = CardDefaults.shape(CARD_SHAPE),
         scale = CardDefaults.scale(focusedScale = 1.08f),
@@ -1008,8 +1202,25 @@ private fun TitleCard(poster: Poster, accent: State<Color>, onClick: () -> Unit,
                     .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))),
             )
             Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 9.dp)) {
-                Text(item.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // The title's logo when it has one (the same file as the hero's, decoded small),
+                // otherwise its name; while the logo loads or if it fails, the name shows.
+                if (poster.logoUrl != null) {
+                    SubcomposeAsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(poster.logoUrl)
+                            .size(CARD_LOGO_WIDTH, CARD_LOGO_HEIGHT)
+                            .build(),
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.BottomStart,
+                        modifier = Modifier.fillMaxWidth(0.75f).height(30.dp),
+                        loading = { CardTitle(item.title) },
+                        error = { CardTitle(item.title) },
+                    )
+                } else {
+                    Text(item.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 HeroText.label(item)?.let {
                     Text(it, fontSize = 11.sp, color = Palette.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

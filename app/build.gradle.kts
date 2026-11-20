@@ -24,6 +24,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Signed with this computer's debug key, so the optimized build installs over a debug
+            // build (keeping the Plex sign-in). Debug builds run Compose several times slower,
+            // which is very visible on a low-end TV: install this one for real use.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

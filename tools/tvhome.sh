@@ -21,7 +21,12 @@ ATV_LAUNCHER="com.google.android.tvlauncher"
 SETUP_WIZARD="com.google.android.tungsten.setupwraith"
 STATE_DIR="${TVHOME_STATE_DIR:-$HOME/.tvhome}"
 ADB="${ADB:-adb}"
-DEFAULT_APK="$(cd "$(dirname "$0")/.." && pwd)/app/build/outputs/apk/debug/app-debug.apk"
+# The optimized (release) build is much faster on TV hardware; the debug build is a fallback.
+APK_DIR="${TVHOME_APK_DIR:-$(cd "$(dirname "$0")/.." && pwd)/app/build/outputs/apk}"
+default_apk() {
+  if [[ -f "$APK_DIR/release/app-release.apk" ]]; then echo "$APK_DIR/release/app-release.apk"
+  else echo "$APK_DIR/debug/app-debug.apk"; fi
+}
 
 # ---------- output ----------
 say()  { printf '%s\n' "$*"; }
@@ -181,8 +186,8 @@ cmd_check() {
 
 cmd_install() {
   require_device
-  local apk="${1:-$DEFAULT_APK}"
-  [[ -f "$apk" ]] || die "APK not found: $apk. Build it with ./gradlew assembleDebug, or pass the APK path."
+  local apk="${1:-$(default_apk)}"
+  [[ -f "$apk" ]] || die "APK not found: $apk. Build it with ./gradlew assembleRelease, or pass the APK path."
   (( $(sdk) >= 26 )) || die "Android 8.0 or newer is required."
   save_original_state
   local out

@@ -68,5 +68,16 @@ expect "only the launcher is disabled"         '[[ $(grep -c ^disable $FAKE_TV/l
 run rollback --yes
 expect "stock Home restored"                   '[[ $(cat $FAKE_TV/home) == com.google.android.tvlauncher ]] && [[ ! -s $FAKE_TV/disabled ]]'
 
+echo "Default APK: the optimized build when there is one, else the debug build"
+setup
+export TVHOME_APK_DIR="$FAKE_TV/apk"; mkdir -p "$TVHOME_APK_DIR/debug" "$TVHOME_APK_DIR/release"
+touch "$TVHOME_APK_DIR/debug/app-debug.apk"
+run install
+expect "debug build used when it is the only one" 'grep -q "install .*debug/app-debug.apk" $FAKE_TV/log'
+touch "$TVHOME_APK_DIR/release/app-release.apk"
+run install
+expect "release build preferred"                'grep -q "install .*release/app-release.apk" $FAKE_TV/log'
+unset TVHOME_APK_DIR
+
 echo
 if (( FAILS )); then echo "$FAILS check(s) failed"; exit 1; else echo "All checks passed"; fi

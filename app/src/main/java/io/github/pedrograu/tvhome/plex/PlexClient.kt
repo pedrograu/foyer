@@ -94,6 +94,38 @@ class PlexServerApi(private val http: OkHttpClient, baseUri: String) {
     suspend fun sectionItems(sectionKey: String): List<PlexItem> =
         Paging.fetchAll(LIBRARY_PAGE) { start, size -> items("/library/sections/$sectionKey/all", start, size) }
 
+    /**
+     * Marks a title watched or unwatched. For a show or season this covers every episode.
+     * (Plex's own clients use these GET requests.)
+     */
+    suspend fun setWatched(ratingKey: String, watched: Boolean) {
+        val url = "$base/:/${if (watched) "scrobble" else "unscrobble"}".toHttpUrl().newBuilder()
+            .addQueryParameter("identifier", "com.plexapp.plugins.library")
+            .addQueryParameter("key", ratingKey)
+            .build()
+        Http.fetch(http, Request.Builder().url(url).get().build())
+    }
+
+    /** Movies and shows matching [query], most relevant first. */
+    suspend fun search(query: String): List<PlexItem> {
+        val url = "$base/hubs/search".toHttpUrl().newBuilder()
+            .addQueryParameter("query", query)
+            .addQueryParameter("limit", "30")
+            .build()
+        return PlexParsing.searchResults(Http.fetch(http, Request.Builder().url(url).header("Accept", "application/json").get().build()))
+    }
+
+    /** A show's own details and the episode to play next (see [PlexParsing.onDeck]). */
+    suspend fun showDetails(showKey: String): Pair<PlexItem?, PlexItem?> {
+        val url = "$base/library/metadata/$showKey".toHttpUrl().newBuilder().addQueryParameter("includeOnDeck", "1").build()
+        val json = Http.fetch(http, Request.Builder().url(url).header("Accept", "application/json").get().build())
+        return PlexParsing.items(json).firstOrNull() to PlexParsing.onDeck(json)
+    }
+
+    /** A show's seasons, or a season's episodes, in order. */
+    suspend fun children(ratingKey: String): List<PlexItem> =
+        Paging.fetchAll(LIBRARY_PAGE) { start, size -> items("/library/metadata/$ratingKey/children", start, size) }
+
     /** One title's own details, e.g. a show's, to find its logo. */
     suspend fun metadata(ratingKey: String): PlexItem? = items("/library/metadata/$ratingKey").firstOrNull()
 

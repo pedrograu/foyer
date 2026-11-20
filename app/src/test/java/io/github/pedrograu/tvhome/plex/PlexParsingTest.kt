@@ -172,6 +172,50 @@ class PlexParsingTest {
     }
 
     @Test
+    fun watchedSeasonsAndEpisodes() {
+        val json = """
+            {"MediaContainer":{"Metadata":[
+              {"ratingKey":"1","type":"season","title":"Season 1","index":1,"leafCount":10,"viewedLeafCount":10},
+              {"ratingKey":"2","type":"season","title":"Season 2","index":2,"leafCount":10,"viewedLeafCount":3},
+              {"ratingKey":"3","type":"episode","title":"Ep","index":5,"parentIndex":2,"parentRatingKey":"2","viewCount":1},
+              {"ratingKey":"4","type":"episode","title":"Ep","index":6,"parentIndex":2,"parentRatingKey":"2"}
+            ]}}
+        """.trimIndent()
+        val items = PlexParsing.items(json)
+        assertEquals(listOf(true, false, true, false), items.map { it.watched })
+        assertEquals(listOf(1, 2, 5, 6), items.map { it.index })
+        assertEquals("2", items[2].seasonKey)
+    }
+
+    @Test
+    fun nextEpisodeOfAShow() {
+        val json = """
+            {"MediaContainer":{"Metadata":[{"ratingKey":"7","type":"show","title":"Show",
+              "OnDeck":{"Metadata":[{"ratingKey":"70","type":"episode","title":"Next","grandparentTitle":"Show",
+                "parentIndex":2,"index":5,"parentRatingKey":"72","duration":1000,"viewOffset":400}]}}]}}
+        """.trimIndent()
+        val next = PlexParsing.onDeck(json)!!
+        assertEquals("70", next.ratingKey)
+        assertEquals("72", next.seasonKey)
+        assertEquals(0.4f, next.progress!!, 0.001f)
+        assertNull(PlexParsing.onDeck("""{"MediaContainer":{"Metadata":[{"ratingKey":"7","type":"show","title":"Show"}]}}"""))
+    }
+
+    @Test
+    fun searchKeepsMoviesAndShowsOnly() {
+        val json = """
+            {"MediaContainer":{"Hub":[
+              {"type":"movie","Metadata":[{"ratingKey":"1","type":"movie","title":"Film"}]},
+              {"type":"actor","Metadata":[{"ratingKey":"9","type":"person","title":"Someone"}]},
+              {"type":"show","Metadata":[{"ratingKey":"2","type":"show","title":"Show"},{"ratingKey":"1","type":"movie","title":"Film"}]},
+              {"type":"episode"}
+            ]}}
+        """.trimIndent()
+        assertEquals(listOf("1", "2"), PlexParsing.searchResults(json).map { it.ratingKey })
+        assertTrue(PlexParsing.searchResults("""{"MediaContainer":{}}""").isEmpty())
+    }
+
+    @Test
     fun emptyContainerGivesNoItems() {
         assertTrue(PlexParsing.items("""{"MediaContainer":{"size":0}}""").isEmpty())
     }
