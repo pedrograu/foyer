@@ -64,6 +64,7 @@ object PlexParsing {
         val year = o.optInt("year", 0).takeIf { it > 0 }
         val rating = (o.optDouble("audienceRating").takeUnless { it.isNaN() }
             ?: o.optDouble("rating").takeUnless { it.isNaN() })?.toFloat()
+        val logo = clearLogo(o)
         val common = PlexItem(
             ratingKey = o.getString("ratingKey"),
             type = type,
@@ -71,6 +72,7 @@ object PlexParsing {
             subtitle = year?.toString(),
             posterPath = o.optStringOrNull("thumb"),
             artPath = o.optStringOrNull("art"),
+            logoPath = logo,
             summary = o.optStringOrNull("summary"),
             year = year,
             contentRating = o.optStringOrNull("contentRating"),
@@ -87,6 +89,8 @@ object PlexParsing {
                 posterPath = o.optStringOrNull("grandparentThumb") ?: o.optStringOrNull("parentThumb")
                     ?: o.optStringOrNull("thumb"),
                 artPath = o.optStringOrNull("grandparentArt") ?: o.optStringOrNull("art"),
+                stillPath = o.optStringOrNull("thumb"),
+                showKey = o.optStringOrNull("grandparentRatingKey"),
             )
             "season" -> common.copy(
                 title = o.optStringOrNull("parentTitle") ?: title,
@@ -94,10 +98,19 @@ object PlexParsing {
                 posterPath = o.optStringOrNull("thumb") ?: o.optStringOrNull("parentThumb"),
                 artPath = o.optStringOrNull("art") ?: o.optStringOrNull("parentArt"),
                 summary = o.optStringOrNull("summary") ?: o.optStringOrNull("parentSummary"),
+                showKey = o.optStringOrNull("parentRatingKey"),
                 progress = null,
             )
             else -> common
         }
+    }
+
+    /** The `clearLogo` entry of the item's `Image` list (newer servers list it there). */
+    private fun clearLogo(o: JSONObject): String? {
+        val images = o.optJSONArray("Image") ?: return null
+        return (0 until images.length()).map { images.getJSONObject(it) }
+            .firstOrNull { it.optString("type") == "clearLogo" }
+            ?.optStringOrNull("url")
     }
 
     private fun episodeLabel(o: JSONObject, title: String): String {

@@ -29,6 +29,8 @@ data class RowItemEntity(
     val episodeTitle: String?,
     val posterPath: String?,
     val artPath: String?,
+    val logoPath: String?,
+    val stillPath: String?,
     val summary: String?,
     val year: Int?,
     val contentRating: String?,
@@ -45,6 +47,8 @@ data class RowItemEntity(
         episodeTitle = episodeTitle,
         posterPath = posterPath,
         artPath = artPath,
+        logoPath = logoPath,
+        stillPath = stillPath,
         summary = summary,
         year = year,
         contentRating = contentRating,
@@ -64,6 +68,8 @@ data class RowItemEntity(
             episodeTitle = item.episodeTitle,
             posterPath = item.posterPath,
             artPath = item.artPath,
+            logoPath = item.logoPath,
+            stillPath = item.stillPath,
             summary = item.summary,
             year = item.year,
             contentRating = item.contentRating,
@@ -98,7 +104,7 @@ interface RowDao {
     suspend fun clear()
 }
 
-@Database(entities = [RowItemEntity::class], version = 1, exportSchema = false)
+@Database(entities = [RowItemEntity::class], version = 2, exportSchema = false)
 abstract class PlexCacheDb : RoomDatabase() {
 
     abstract fun rows(): RowDao

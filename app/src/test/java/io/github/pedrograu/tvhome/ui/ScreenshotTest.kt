@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -78,7 +80,7 @@ class ScreenshotTest {
         // including the ones inside lazy rows.
         val art = FakeArt(context)
         val posters = ready().let { it.continueWatching + it.recentlyAdded }
-        posters.flatMap { listOf(it.imageUrl, it.backdropUrl) }.filterNotNull().forEach { url ->
+        posters.flatMap { listOf(it.cardUrl, it.backdropUrl) }.filterNotNull().forEach { url ->
             loader.memoryCache!![MemoryCache.Key(url)] = MemoryCache.Value(art.render(url))
         }
     }
@@ -144,8 +146,27 @@ class ScreenshotTest {
 
     private val noActions = HomeActions({}, {}, {}, {}, {}, {})
 
-    private val apps = listOf("Plex", "Netflix", "YouTube", "Disney+", "Prime Video", "VLC", "Spotify")
-        .map { AppEntry(packageName = "app.$it", activityName = "Main", label = it, banner = null, icon = null) }
+    private val apps by lazy { appsList() }
+
+    private fun appsList() = listOf("Plex", "Netflix", "YouTube", "Disney+", "Prime Video", "VLC", "Spotify")
+        .mapIndexed { i, name -> AppEntry(packageName = "app.$name", activityName = "Main", label = name, banner = null, icon = fakeIcon(i, name)) }
+
+    /** A plain coloured square with the app's initial: invented, not any real app's icon. */
+    private fun fakeIcon(index: Int, name: String): ImageBitmap {
+        val colors = intArrayOf(0xFF2B4A6F.toInt(), 0xFF6B2F3A.toInt(), 0xFF3D5A40.toInt(), 0xFF4A3F6B.toInt(),
+            0xFF2F5E5E.toInt(), 0xFF6A4A33.toInt(), 0xFF5C3D5E.toInt())
+        val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(colors[index % colors.size])
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            textSize = 52f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        c.drawText(name.take(1), 48f, 66f, paint)
+        return bmp.asImageBitmap()
+    }
 
     private fun ready(offline: Boolean = false) = PlexState.Ready(
         serverName = "Home NAS",
@@ -186,7 +207,7 @@ class ScreenshotTest {
             posterPath = "/p/$key", artPath = "/a/$key", summary = summary, year = year,
             contentRating = rated, rating = rating, durationMs = minutes?.let { it * 60_000L }, progress = progress,
         ),
-        imageUrl = "poster:$key:$title",
+        cardUrl = "card:$key",
         backdropUrl = "art:$key",
     )
 }
@@ -211,7 +232,7 @@ private class FakeArt(private val context: android.content.Context) : Intercepto
         val parts = data.split(":")
         val key = parts.getOrElse(1) { "0" }
         val palette = palettes[Math.floorMod(key.hashCode(), palettes.size)]
-        return if (parts[0] == "art") landscape(palette, key) else poster(palette, parts.getOrElse(2) { "" })
+        return if (parts[0] == "art" || parts[0] == "card") landscape(palette, key) else poster(palette, parts.getOrElse(2) { "" })
     }
 
     private fun landscape(p: IntArray, key: String): Bitmap {

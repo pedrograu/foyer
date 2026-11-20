@@ -33,6 +33,12 @@ data class PlexItem(
     val posterPath: String?,
     /** Wide background art for the hero area. */
     val artPath: String? = null,
+    /** The title's logo (a transparent PNG), for shows and movies that have one. */
+    val logoPath: String? = null,
+    /** An episode's own 16:9 still frame. */
+    val stillPath: String? = null,
+    /** For episodes and seasons, the show's ratingKey (used to look up its logo; not cached). */
+    val showKey: String? = null,
     val summary: String? = null,
     val year: Int? = null,
     /** Age rating such as "PG-13" or "TV-MA". */

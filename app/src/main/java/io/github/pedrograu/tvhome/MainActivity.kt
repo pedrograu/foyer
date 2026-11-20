@@ -36,6 +36,9 @@ class MainActivity : ComponentActivity() {
             signOut = viewModel::signOut,
             refresh = viewModel::refreshPlex,
             openSettings = { launch(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+            addToTopBar = viewModel::addToTopBar,
+            removeFromTopBar = viewModel::removeFromTopBar,
+            moveInTopBar = viewModel::moveInTopBar,
         )
 
         setContent {

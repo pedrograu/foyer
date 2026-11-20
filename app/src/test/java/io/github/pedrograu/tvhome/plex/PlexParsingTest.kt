@@ -93,14 +93,53 @@ class PlexParsingTest {
     }
 
     @Test
+    fun logosAndEpisodeStills() {
+        val json = """
+            {"MediaContainer":{"Metadata":[
+              {"ratingKey":"30","type":"movie","title":"Film",
+               "Image":[{"type":"coverPoster","url":"/p"},{"type":"clearLogo","url":"/library/metadata/30/clearLogo/5"}]},
+              {"ratingKey":"31","type":"episode","title":"Ep","grandparentTitle":"Show","grandparentRatingKey":"7",
+               "thumb":"/library/metadata/31/thumb/9","grandparentThumb":"/show-poster"},
+              {"ratingKey":"32","type":"movie","title":"No logo"}
+            ]}}
+        """.trimIndent()
+
+        val items = PlexParsing.items(json)
+        assertEquals("/library/metadata/30/clearLogo/5", items[0].logoPath)
+        // Episodes don't carry their show's logo; the show's key is kept to look it up.
+        assertNull(items[1].logoPath)
+        assertEquals("7", items[1].showKey)
+        assertEquals("/library/metadata/31/thumb/9", items[1].stillPath)
+        assertEquals("/show-poster", items[1].posterPath)
+        assertNull(items[2].logoPath)
+        assertNull(items[2].stillPath)
+    }
+
+    @Test
+    fun logoUrlsKeepTransparency() {
+        val url = PlexImages.logo("https://h:32400", "/library/metadata/30/clearLogo/5")!!
+        assertTrue(url.contains("format=png"))
+        assertTrue(!url.contains("minSize"))
+    }
+
+    @Test
     fun imageUrlsAreResizedAndTokenFree() {
         val url = PlexImages.backdrop("https://1-2-3-4.abc.plex.direct:32400/", "/library/metadata/1/art/2")!!
         assertTrue(url.startsWith("https://1-2-3-4.abc.plex.direct:32400/photo/:/transcode?"))
-        assertTrue(url.contains("width=960") && url.contains("height=540"))
+        assertTrue(url.contains("width=1920") && url.contains("height=1080"))
         assertTrue(url.contains("url=%2Flibrary%2Fmetadata%2F1%2Fart%2F2"))
         assertTrue(!url.contains("Token", ignoreCase = true))
-        assertNull(PlexImages.poster(null, "/x"))
-        assertNull(PlexImages.poster("https://h", null))
+        assertNull(PlexImages.card(null, "/x"))
+        assertNull(PlexImages.card("https://h", null))
+    }
+
+    @Test
+    fun resumePointInSeconds() {
+        val item = PlexItem(ratingKey = "1", type = "movie", title = "Film", subtitle = null, posterPath = null,
+            durationMs = 6_000_000L, progress = 0.25f)
+        assertEquals(1500L, PlexIntents.resumeSeconds(item))
+        assertNull(PlexIntents.resumeSeconds(item.copy(progress = null)))
+        assertNull(PlexIntents.resumeSeconds(item.copy(durationMs = null)))
     }
 
     @Test

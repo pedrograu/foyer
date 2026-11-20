@@ -2,15 +2,15 @@
 
 A small, ad-free home screen for Android TV and Google TV, built around Plex.
 
-![Moving through Continue Watching and Recently Added: the background art and details cross-fade to each focused title, and fade out on the Apps row](docs/images/home.gif)
+![Moving through Continue Watching and Recently Added: the background art, details and screen colours change with each focused title, rows move up as you go down, and the Apps row clears the background](docs/images/home.gif)
 
-- **Your Plex library first**: Continue Watching and Recently Added, with the focused title's
-  background art, details and summary.
-- **Your apps** in one row, with Plex first.
+- **Your Plex library first**: Continue Watching and Recently Added as wide cards, with the
+  focused title's background art, logo, details and summary. The screen's colours follow the art.
+- **Your apps**: your favourites as icons in the top bar, and all of them in a row.
 - **Nothing else**: no ads, no Google recommendations, no tracking. It only talks to `plex.tv`
   (to sign in) and to your own Plex server.
 
-Status: **v0.2**, not yet tested on real hardware.
+Status: **v0.2**, tested on one Google TV.
 
 ## Requirements
 
@@ -92,7 +92,7 @@ Settings button or the remote's settings button.
 | ![Sign-in screen showing a 4-character code to enter at plex.tv/link](docs/images/sign-in.png) | ![Signed-out home screen with a "Sign in to Plex" button above the Apps row](docs/images/signed-out.png) |
 | **Sign in** with a code at plex.tv/link: no password typed on the TV. | **Signed out**: apps still work; one button to connect Plex. |
 | ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) | |
-| **Server off**: rows, posters and backgrounds come from the local cache. | |
+| **Server off**: rows, artwork and backgrounds come from the local cache. | |
 
 The pictures are rendered from the app's real code. Titles and artwork are sample data.
 
@@ -101,7 +101,9 @@ The pictures are rendered from the app's real code. Titles and artwork are sampl
 - **Plex over HTTPS only.** Your Plex token is only sent over encrypted connections. Plex
   provides them through `*.plex.direct` addresses. If your router blocks those ("DNS
   rebinding protection"), allow `plex.direct` in its settings.
-- **Signing out** ("Sign out of Plex" on the home screen) deletes the tokens, the saved rows and
+- **Choose your top-bar apps**: hold OK on an app in the Apps row to add it to the top bar
+  (up to 10), or on a top-bar icon to move or remove it.
+- **Signing out** ("Sign out of Plex" in the Menu) deletes the tokens, the saved rows and
   the cached images from the TV. To also revoke access on Plex's side, remove "TV Home" at
   plex.tv → Account → Authorized Devices.
 - **Light on memory**: rows are saved in a small database and images are pre-downloaded and kept

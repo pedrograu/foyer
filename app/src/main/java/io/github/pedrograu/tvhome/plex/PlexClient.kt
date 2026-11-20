@@ -78,6 +78,9 @@ class PlexServerApi(private val http: OkHttpClient, baseUri: String) {
 
     suspend fun recentlyAdded(): List<PlexItem> = items("/library/recentlyAdded")
 
+    /** One title's own details, e.g. a show's, to find its logo. */
+    suspend fun metadata(ratingKey: String): PlexItem? = items("/library/metadata/$ratingKey").firstOrNull()
+
     private suspend fun items(path: String): List<PlexItem> {
         val url = "$base$path".toHttpUrl().newBuilder()
             .addQueryParameter("X-Plex-Container-Start", "0")

@@ -11,6 +11,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import io.github.pedrograu.tvhome.apps.AppEntry
 import io.github.pedrograu.tvhome.apps.AppRepository
+import io.github.pedrograu.tvhome.apps.TopBarApps
 import io.github.pedrograu.tvhome.data.PlexCacheDb
 import io.github.pedrograu.tvhome.data.RowItemEntity
 import io.github.pedrograu.tvhome.data.Rows
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONException
 import java.io.IOException
 import java.util.UUID
 
@@ -42,7 +44,16 @@ data class HomeState(
     val plex: PlexState = PlexState.Loading,
     /** Non-null while the sign-in screen is shown. */
     val signIn: SignInState? = null,
-)
+    /** The user's top-bar apps (package names, in order), or null for the default. */
+    val topBarPackages: List<String>? = null,
+) {
+    /** The apps shown in the top bar. */
+    val topBarApps: List<AppEntry>
+        get() {
+            val byPackage = apps.associateBy { it.packageName }
+            return TopBarApps.resolve(topBarPackages, apps.map { it.packageName }).mapNotNull { byPackage[it] }
+        }
+}
 
 sealed interface PlexState {
     data object SignedOut : PlexState
@@ -58,8 +69,8 @@ sealed interface PlexState {
     data class Error(val message: String) : PlexState
 }
 
-/** A Plex item plus its ready-to-load (token-free) image URLs. */
-data class Poster(val item: PlexItem, val imageUrl: String?, val backdropUrl: String?)
+/** A Plex item plus its ready-to-load (token-free) image URLs: card art, hero background and logo. */
+data class Poster(val item: PlexItem, val cardUrl: String?, val backdropUrl: String?, val logoUrl: String? = null)
 
 data class SignInState(
     val code: String? = null,
@@ -92,6 +103,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private var signInJob: Job? = null
 
     init {
+        _state.update { it.copy(topBarPackages = TopBarApps.decode(prefs.getString(KEY_TOP_BAR, null))) }
+
         // Authorize image loads from the cached address straight away, so cached posters
         // and backgrounds show even before the first refresh finishes.
         val uri = prefs.getString(KEY_SERVER_URI, null)
@@ -122,7 +135,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val base = prefs.getString(KEY_SERVER_URI, null)
         fun row(name: String) = cached.filter { it.row == name }.sortedBy { it.position }.map { e ->
             val item = e.toItem()
-            Poster(item, PlexImages.poster(base, item.posterPath), PlexImages.backdrop(base, item.artPath))
+            Poster(item, PlexImages.card(base, cardPath(name, item)), PlexImages.backdrop(base, item.artPath), PlexImages.logo(base, item.logoPath))
         }
         return PlexState.Ready(
             serverName = prefs.getString(KEY_SERVER_NAME, null) ?: "Plex",
@@ -132,6 +145,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             offlineNotice = notice,
         )
     }
+
+    /**
+     * Continue Watching shows each show's art; Recently Added shows each new episode's own
+     * still, so several episodes of one show don't look identical.
+     */
+    private fun cardPath(row: String, item: PlexItem): String? =
+        if (row == Rows.RECENTLY_ADDED) item.stillPath ?: item.artPath else item.artPath
 
     fun onResume() {
         loadApps()
@@ -143,6 +163,21 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val apps = AppRepository.load(getApplication())
             _state.update { it.copy(apps = apps) }
         }
+    }
+
+    fun addToTopBar(app: AppEntry) = editTopBar { TopBarApps.add(it, app.packageName) }
+
+    fun removeFromTopBar(app: AppEntry) = editTopBar { TopBarApps.remove(it, app.packageName) }
+
+    fun moveInTopBar(app: AppEntry, delta: Int) = editTopBar { TopBarApps.move(it, app.packageName, delta) }
+
+    /** Applies [change] to the top bar as shown now, and saves the result on the device. */
+    private fun editTopBar(change: (List<String>) -> List<String>) {
+        val shown = _state.value.topBarApps.map { it.packageName }
+        val next = change(shown)
+        if (next == shown && _state.value.topBarPackages != null) return
+        prefs.edit().putString(KEY_TOP_BAR, TopBarApps.encode(next)).apply()
+        _state.update { it.copy(topBarPackages = next) }
     }
 
     fun refreshPlex() {
@@ -157,17 +192,21 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
             try {
                 val server = api ?: connect(machineId, serverToken)
-                val (onDeck, recent) = coroutineScope {
+                val (deckItems, recentItems) = coroutineScope {
                     val a = async { server.continueWatching() }
                     val b = async { server.recentlyAdded() }
                     a.await() to b.await()
                 }
+                val logos = showLogos(server, deckItems + recentItems)
+                val withLogo = { item: PlexItem -> if (item.logoPath == null) item.copy(logoPath = logos[item.showKey]) else item }
+                val onDeck = deckItems.map(withLogo)
+                val recent = recentItems.map(withLogo)
                 val now = System.currentTimeMillis()
                 rows.replaceRow(Rows.CONTINUE_WATCHING, onDeck.mapIndexed { i, item -> RowItemEntity.from(Rows.CONTINUE_WATCHING, i, item, now) })
                 rows.replaceRow(Rows.RECENTLY_ADDED, recent.mapIndexed { i, item -> RowItemEntity.from(Rows.RECENTLY_ADDED, i, item, now) })
                 status.value = Status.Online
                 lastRefresh = SystemClock.elapsedRealtime()
-                prefetchImages(server.base, onDeck + recent)
+                prefetchImages(server.base, onDeck.map { Rows.CONTINUE_WATCHING to it } + recent.map { Rows.RECENTLY_ADDED to it })
             } catch (e: HttpStatusException) {
                 api = null
                 if (e.code == 401) {
@@ -187,14 +226,38 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Downloads posters and hero backgrounds to the disk cache in the background, so moving
+     * Episodes and seasons don't list their show's logo, so it is read from each show's own
+     * details: one small request per show in the rows, in parallel. Failures just mean no logo.
+     */
+    private suspend fun showLogos(server: PlexServerApi, items: List<PlexItem>): Map<String, String> = coroutineScope {
+        items.filter { it.logoPath == null }.mapNotNull { it.showKey }.distinct()
+            .map { key ->
+                async {
+                    val logo = try {
+                        server.metadata(key)?.logoPath
+                    } catch (e: IOException) {
+                        null
+                    } catch (e: JSONException) {
+                        null
+                    }
+                    key to logo
+                }
+            }
+            .mapNotNull { it.await().let { (key, logo) -> logo?.let { key to it } } }
+            .toMap()
+    }
+
+    /**
+     * Downloads card art, hero backgrounds and logos to the disk cache in the background, so moving
      * focus shows the background from local storage instead of waiting for the network.
      * Memory cache is skipped here: only what's on screen gets decoded into RAM.
      */
-    private fun prefetchImages(base: String, items: List<PlexItem>) {
+    private fun prefetchImages(base: String, items: List<Pair<String, PlexItem>>) {
         val context = getApplication<Application>()
         val loader = context.imageLoader
-        val urls = items.flatMap { listOf(PlexImages.poster(base, it.posterPath), PlexImages.backdrop(base, it.artPath)) }
+        val urls = items.flatMap { (row, item) ->
+            listOf(PlexImages.card(base, cardPath(row, item)), PlexImages.backdrop(base, item.artPath), PlexImages.logo(base, item.logoPath))
+        }
         urls.filterNotNull().distinct().forEach { url ->
             loader.enqueue(
                 ImageRequest.Builder(context)
@@ -310,6 +373,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_MACHINE_ID = "plex_machine_id"
         const val KEY_SERVER_NAME = "plex_server_name"
         const val KEY_SERVER_URI = "plex_server_uri"
+        const val KEY_TOP_BAR = "top_bar_apps"
         const val SECRET_ACCOUNT_TOKEN = "plex_account_token"
         const val SECRET_SERVER_TOKEN = "plex_server_token"
 

@@ -10,20 +10,37 @@ object PlexIntents {
     const val PLEX_PACKAGE = "com.plexapp.android"
 
     /**
-     * Tries to open [item] directly in the Plex app; if Plex doesn't accept the link,
+     * Tries to play [item] directly in the Plex app; if Plex isn't there to take the link,
      * opens the Plex app's home screen instead.
      *
-     * NOTE: the deep-link format below is not documented by Plex and is still to be
-     * verified on a device. If it doesn't land on the title, only this function changes.
+     * NOTE: Plex doesn't document its links. This form comes from the Plex app itself
+     * (version 2026.22): it handles `plex://watch/video?uri=…` and reads the `uri` as
+     * `server://<machineId>/com.plexapp.plugins.library/<path>`. Plex accepts any `plex://`
+     * link, so a wrong form just opens Plex: there is no error to fall back on.
+     *
+     * Resuming: Plex's own Continue Watching links add `offset=<seconds>`, so this does too
+     * for titles in progress.
      */
     fun open(context: Context, machineId: String, item: PlexItem): Boolean {
-        val deepLink = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("plex://server://$machineId/com.plexapp.plugins.library/library/metadata/${item.ratingKey}"),
-        ).setPackage(PLEX_PACKAGE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val deepLink = Intent(Intent.ACTION_VIEW, watchLink(machineId, item.ratingKey, resumeSeconds(item)))
+            .setPackage(PLEX_PACKAGE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         if (tryStart(context, deepLink)) return true
         return openPlexApp(context)
+    }
+
+    fun watchLink(machineId: String, ratingKey: String, offsetSeconds: Long?): Uri =
+        Uri.parse("plex://watch/video").buildUpon()
+            .appendQueryParameter("uri", "server://$machineId/com.plexapp.plugins.library/library/metadata/$ratingKey")
+            .apply { if (offsetSeconds != null) appendQueryParameter("offset", offsetSeconds.toString()) }
+            .build()
+
+    /** Where to resume, in whole seconds, or null to start from the beginning. */
+    fun resumeSeconds(item: PlexItem): Long? {
+        val duration = item.durationMs ?: return null
+        val progress = item.progress ?: return null
+        return (duration * progress / 1000).toLong().takeIf { it > 0 }
     }
 
     fun openPlexApp(context: Context): Boolean {

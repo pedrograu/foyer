@@ -56,7 +56,7 @@ The build needs JDK 17–21 and the Android SDK (platform 35) via `ANDROID_HOME`
   Room. A new row type gets its own source, a row name in `data/Rows`, and a row in
   `HomeScreen`.
 - Low-RAM devices (1–2 GB) are the target. Decode images at a fixed small size
-  (`PlexImages.POSTER_*`, `BACKDROP_*`), prefetch to disk, keep the memory cache small.
+  (`PlexImages.CARD_*`, `BACKDROP_*`), prefetch to disk, keep the memory cache small.
 - Parsing stays pure (`PlexParsing`, `HeroText`) and unit-tested with JSON samples.
 - UI changes: re-record the README screenshots (see the `update-screenshots` skill).
 
