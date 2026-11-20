@@ -3,7 +3,7 @@ package io.github.pedrograu.tvhome.plex
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
- * Builds image URLs resized by the Plex server, so the box only downloads (and decodes)
+ * Builds image URLs resized by the Plex server, so the TV only downloads (and decodes)
  * small images. URLs never contain the token; it's added as a header by
  * [io.github.pedrograu.tvhome.net.PlexAuthInterceptor].
  */

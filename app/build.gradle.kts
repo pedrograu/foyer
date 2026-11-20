@@ -14,7 +14,6 @@ android {
     defaultConfig {
         applicationId = "io.github.pedrograu.tvhome"
         minSdk = 26
-        // The Xiaomi TV Box S (3rd gen) runs Android 14.
         targetSdk = 34
         versionCode = 2
         versionName = "0.2.0"

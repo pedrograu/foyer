@@ -243,7 +243,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _state.update { it.copy(signIn = SignInState(status = "The code expired.", failed = true)) }
             } catch (e: IOException) {
-                _state.update { it.copy(signIn = SignInState(status = "Couldn't reach plex.tv. Check the box's internet connection.", failed = true)) }
+                _state.update { it.copy(signIn = SignInState(status = "Couldn't reach plex.tv. Check this device's internet connection.", failed = true)) }
             } catch (e: PlexSetupException) {
                 _state.update { it.copy(signIn = SignInState(status = e.message ?: "Sign-in failed.", failed = true)) }
             }
@@ -257,7 +257,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             ?: throw PlexSetupException("No Plex Media Server found on this account.")
         val serverToken = server.accessToken ?: accountToken
         val uri = account.pickConnection(server, serverToken)
-            ?: throw PlexSetupException("Found \"${server.name}\" but can't reach it over HTTPS from this box.")
+            ?: throw PlexSetupException("Found \"${server.name}\" but can't reach it over HTTPS from this device.")
 
         secrets.put(SECRET_SERVER_TOKEN, serverToken)
         prefs.edit()
@@ -276,7 +276,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(signIn = null) }
     }
 
-    /** Removes every Plex secret, the cached rows and cached images from the box. */
+    /** Removes every Plex secret, the cached rows and cached images from the device. */
     fun signOut() {
         refreshJob?.cancel()
         forgetPlex()

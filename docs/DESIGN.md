@@ -2,7 +2,8 @@
 
 ## Goals
 
-- A clean, fast home screen for a 2 GB Android TV box: no ads, no third-party recommendations.
+- A clean, fast home screen for Android TV / Google TV devices, including low-RAM ones (1–2 GB):
+  no ads, no third-party recommendations.
 - Plex first: what you're watching and what's new, straight from your own server.
 - Safe with credentials: no passwords or tokens typed, shown, logged, or committed.
 - Easy to undo: the stock launcher is disabled, never removed.
@@ -53,9 +54,9 @@ adding one more source and one more row, without changing the rest.
   arrow key doesn't load an image per poster. Changes cross-fade over 450 ms.
 - Moving onto the Apps row fades back to the plain background.
 
-## Caching and memory (2 GB RAM)
+## Caching and memory (low-RAM devices)
 
-The scarce resource is RAM, not storage, so the box keeps a lot on disk and little in memory.
+The scarce resource is RAM, not storage, so the app keeps a lot on disk and little in memory.
 
 | What | Where | Size |
 |---|---|---|
@@ -66,7 +67,7 @@ The scarce resource is RAM, not storage, so the box keeps a lot on disk and litt
 - After each refresh, every poster (300×450) and background (960×540) in the rows is
   **pre-downloaded to disk** (memory cache bypassed). Focus changes then decode from flash,
   with no network wait.
-- Images are resized **by the Plex server** (`/photo/:/transcode`), so the box never
+- Images are resized **by the Plex server** (`/photo/:/transcode`), so the TV never
   downloads or decodes full-size artwork. A 960×540 background is about 2 MB decoded,
   against 8 MB at 1080p.
 - At start-up the image interceptor is authorized from the cached server address, so cached
@@ -90,18 +91,18 @@ The box never sees your Plex password, and you never see or copy the token.
 
 | Risk | Mitigation |
 |---|---|
-| Token copied off the box | Encrypted with an AES-256-GCM key stored in the Android Keystore; the key never leaves it. |
+| Token copied off the device | Encrypted with an AES-256-GCM key stored in the Android Keystore; the key never leaves it. |
 | Android backup leaks it | `android:allowBackup="false"`. |
 | Sent in clear text on the network | `usesCleartextTraffic="false"`. Only HTTPS connections are used (`*.plex.direct` certificates). |
 | Ends up in URLs, caches or logs | Sent only as an `X-Plex-Token` header, added by an interceptor. Poster URLs and cache keys contain no token. |
 | Sent to the wrong host | The interceptor adds it only for HTTPS requests to the selected server's host. |
 | Committed to git | Never in source; `.gitignore` excludes local config, keystores and `.env` files. |
-| Token revoked or stolen | "Sign out of Plex" wipes it from the box. Revoke it at plex.tv → Authorized Devices. A 401 from the server also wipes it. |
+| Token revoked or stolen | "Sign out of Plex" wipes it from the device. Revoke it at plex.tv → Authorized Devices. A 401 from the server also wipes it. |
 | Cache reveals what you watch | The cache holds no tokens and no full URLs, lives in app-private storage, and is excluded from backups. Sign-out (or a 401) deletes the database and both image caches. |
 
 The app asks only for the `INTERNET` permission.
 
-## Known limitations / to verify on the box
+## Known limitations / to verify on a device
 
 - **Opening a specific title in Plex**: `PlexIntents` tries a `plex://` deep link. Plex doesn't
   document that format, so it needs testing. If it fails, selecting a poster opens Plex.
@@ -120,7 +121,7 @@ The app asks only for the `INTERNET` permission.
 1. **v0.1**: Home + Apps row + Plex sign-in + Continue Watching / Recently Added.
 2. **v0.2 (this)**: hero area with background art; SQLite cache; images pre-downloaded to disk;
    screenshots.
-3. Test on the box; fix the Plex deep link; signed release build.
+3. Test on real devices; fix the Plex deep link; signed release build.
 4. Server picker; per-library rows (Movies, TV Shows).
 5. YouTube row (channel RSS feeds or YouTube subscriptions).
 6. Remote button mapping.

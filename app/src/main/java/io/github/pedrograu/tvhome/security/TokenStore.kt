@@ -13,7 +13,7 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * Stores secrets (Plex tokens) encrypted with an AES-256-GCM key that lives in the
  * Android Keystore. The key never leaves the Keystore, so the ciphertext in the app's
- * private SharedPreferences is useless if copied off the box.
+ * private SharedPreferences is useless if copied off the device.
  *
  * Rules for callers: never log the values, never put them in URLs, never show them on screen.
  */

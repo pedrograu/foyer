@@ -26,7 +26,7 @@ import androidx.tv.material3.Text
 import io.github.pedrograu.tvhome.SignInState
 
 /**
- * plex.tv/link sign-in: the box shows a short code, the user approves it on their phone.
+ * plex.tv/link sign-in: the TV shows a short code, the user approves it on their phone.
  * No password or token is ever typed on, or shown by, the TV.
  */
 @Composable

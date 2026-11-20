@@ -14,7 +14,7 @@ object PlexIntents {
      * opens the Plex app's home screen instead.
      *
      * NOTE: the deep-link format below is not documented by Plex and is still to be
-     * verified on the box. If it doesn't land on the title, only this function changes.
+     * verified on a device. If it doesn't land on the title, only this function changes.
      */
     fun open(context: Context, machineId: String, item: PlexItem): Boolean {
         val deepLink = Intent(

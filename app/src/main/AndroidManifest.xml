@@ -17,7 +17,7 @@
     </queries>
 
     <!--
-      allowBackup=false: the encrypted Plex token must never leave the box through
+      allowBackup=false: the encrypted Plex token must never leave the device through
       Android backups. usesCleartextTraffic=false: the token is only sent over HTTPS.
     -->
     <application
