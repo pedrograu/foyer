@@ -1,48 +1,117 @@
 # TV Home
 
-A small, ad-free home screen (launcher) for Android TV and Google TV, built around Plex.
+A small, ad-free home screen for Android TV and Google TV, built around Plex.
 
 ![Moving through Continue Watching and Recently Added: the background art and details cross-fade to each focused title, and fade out on the Apps row](docs/images/home.gif)
 
-What it shows:
+- **Your Plex library first**: Continue Watching and Recently Added, with the focused title's
+  background art, details and summary.
+- **Your apps** in one row, with Plex first.
+- **Nothing else**: no ads, no Google recommendations, no tracking. It only talks to `plex.tv`
+  (to sign in) and to your own Plex server.
 
-- **A hero area**: the focused title's background art, title, episode, age rating,
-  length, rating, time left and summary. It cross-fades as you move around.
-- **Continue Watching** and **Recently Added** from your Plex Media Server, with posters and
-  progress bars
-- **Apps** row with every installed TV app (Plex first)
-- Clock, date and a Settings button
-
-No ads, no recommendations from Google, no tracking. It only talks to `plex.tv` (to sign in)
-and to your own Plex server. See [docs/DESIGN.md](docs/DESIGN.md) for how it works and how
-the Plex token is kept safe.
-
-Status: **v0.2.** Builds and tests pass; not yet tested on real hardware.
-YouTube rows are planned for a later iteration.
+Status: **v0.2**, not yet tested on real hardware.
 
 ## Requirements
 
-- **Android TV or Google TV, Android 8.0 or newer.** TVs and streaming boxes both work.
-- **A Plex Media Server** and the Plex app installed on the TV to play titles.
+- An **Android TV or Google TV** with Android 8.0 or newer. TVs and streaming boxes both work.
+- A **Plex Media Server**, and the Plex app on the TV to play titles.
+- A computer on the same network as the TV, for the one-time setup.
 
-TV Home only sends your Plex token over encrypted connections. Plex servers provide them by
-default through `*.plex.direct` addresses. If your router blocks those ("DNS rebinding
-protection"), allow `plex.direct` in the router's settings.
+## Install with one prompt
+
+Open this repository in an AI coding agent on your computer (for example
+[Claude Code](https://claude.com/claude-code)) and say:
+
+> Follow PROMPT.md to install TV Home on my TV.
+
+The agent walks you through it. It tells you when to press something on the TV or your phone,
+and asks before each change. [PROMPT.md](PROMPT.md) has the full instructions it follows.
+
+## Install by hand
+
+1. On the TV, turn on **Developer options** (Settings → Device Preferences → About → select
+   **Build** 7 times), then **USB debugging** in Developer options. Note the TV's IP address.
+2. Install [adb](https://developer.android.com/tools/releases/platform-tools) on your computer.
+3. Run, from this folder:
+
+```bash
+tools/tvhome.sh connect 192.168.1.50         # your TV's IP; choose "Allow" on the TV
+export TV=192.168.1.50:5555
+tools/tvhome.sh check                        # what's on the TV, and any warnings
+tools/tvhome.sh install                      # installs TV Home; your Home screen doesn't change yet
+```
+
+4. Open **TV Home** from the TV's Apps list, choose **Sign in to Plex**, and enter the code at
+   **plex.tv/link** on your phone. Check that everything works.
+5. Make it your Home screen:
+
+```bash
+tools/tvhome.sh home                         # TV Home becomes the Home screen
+tools/tvhome.sh lock                         # only if the old Home screen keeps coming back
+```
+
+6. Turn **USB debugging** off again.
+
+The script saves your TV's original setup before changing anything (in `~/.tvhome/`), and
+does every step in the safe order for your system.
+
+## Undo
+
+**With the computer**, one command puts everything back as it was:
+
+```bash
+tools/tvhome.sh rollback                     # original Home screen back; TV Home stays installed
+tools/tvhome.sh rollback --uninstall         # same, and removes TV Home
+```
+
+It re-enables everything `lock` disabled (stock launcher first) and makes your original Home
+app the Home screen again. USB debugging must be on.
+
+**Without a computer**, using the TV's own Settings. You can open Settings from TV Home's
+Settings button or the remote's settings button.
+
+- **If you didn't run `lock`**: Settings → Apps → TV Home → **Uninstall**. The TV goes back to
+  its own Home screen.
+- **If you ran `lock`**: first Settings → Apps → See all apps → **Show system apps** → *Google TV
+  Home* (or *Android TV Home*) → **Enable**. Only then uninstall TV Home. On Google TV, also
+  re-enable the setup wizard the same way, after the Home app. Its name in the list varies;
+  `tools/tvhome.sh status` shows the package (`com.google.android.tungsten.setupwraith`).
 
 ## Screens
 
 | | |
 |---|---|
 | ![Sign-in screen showing a 4-character code to enter at plex.tv/link](docs/images/sign-in.png) | ![Signed-out home screen with a "Sign in to Plex" button above the Apps row](docs/images/signed-out.png) |
-| **Sign in** with a code at plex.tv/link: no password or token typed on the TV. | **Signed out**: apps still work; one button to connect Plex. |
+| **Sign in** with a code at plex.tv/link: no password typed on the TV. | **Signed out**: apps still work; one button to connect Plex. |
 | ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) | |
 | **Server off**: rows, posters and backgrounds come from the local cache. | |
 
-The pictures and the animation are rendered from the app's real Compose code with
-[Paparazzi](https://github.com/cashapp/paparazzi) (`ScreenshotTest`). The animation moves focus
-the way the remote does. The titles and artwork in them are invented sample data.
+The pictures are rendered from the app's real code. Titles and artwork are sample data.
 
-To regenerate the animation:
+## Good to know
+
+- **Plex over HTTPS only.** Your Plex token is only sent over encrypted connections. Plex
+  provides them through `*.plex.direct` addresses. If your router blocks those ("DNS
+  rebinding protection"), allow `plex.direct` in its settings.
+- **Signing out** ("Sign out of Plex" on the home screen) deletes the tokens, the saved rows and
+  the cached images from the TV. To also revoke access on Plex's side, remove "TV Home" at
+  plex.tv → Account → Authorized Devices.
+- **Light on memory**: rows are saved in a small database and images are pre-downloaded and kept
+  small, so it stays quick on 1–2 GB devices. Details in [docs/DESIGN.md](docs/DESIGN.md).
+
+## Development
+
+Requirements: JDK 17–21 and the Android SDK, platform 35.
+
+```bash
+./gradlew testDebugUnitTest assembleDebug    # app tests + APK in app/build/outputs/apk/debug/
+tools/test/run.sh                            # tests tools/tvhome.sh against a simulated TV
+```
+
+Screenshots and the animation come from `ScreenshotTest`
+([Paparazzi](https://github.com/cashapp/paparazzi)). Record one at a time, then convert the
+animation:
 
 ```bash
 ./gradlew recordPaparazziDebug --tests '*ScreenshotTest.heroTransitions'
@@ -50,99 +119,3 @@ ffmpeg -i app/src/test/snapshots/videos/*heroTransitions_hero.png \
   -vf "fps=12,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
   -loop 0 docs/images/home.gif
 ```
-
-## Fast on low-RAM devices
-
-- **SQLite cache (Room)**: the rows are saved on the device, so the home screen appears
-  instantly and still works when the server is off.
-- **Images pre-downloaded to disk** (200 MB cache) after each refresh, so moving focus shows
-  the background from local storage.
-- **Small images in RAM**: posters are decoded at 300×450, backgrounds at 960×540, and
-  the background only changes once focus rests on a title for 250 ms.
-
-## Build
-
-Requirements: JDK 17–21, Android SDK with platform 35 (`ANDROID_HOME` set, or `sdk.dir` in
-`local.properties`).
-
-```bash
-./gradlew testDebugUnitTest assembleDebug
-# → app/build/outputs/apk/debug/app-debug.apk
-```
-
-## Install
-
-You need `adb` on a computer on the same network as the TV, and **USB debugging** turned on:
-
-1. Settings → Device Preferences (or System) → About: select **Build** 7 times, until it says
-   you are a developer.
-2. Settings → Device Preferences (or System) → **Developer options** → turn on **USB debugging**.
-   Some devices also have a separate **Network debugging** switch; turn it on too.
-3. Note the TV's IP address (Settings → Network & Internet → your network).
-
-Menu names vary a little between manufacturers.
-
-```bash
-adb connect <tv-ip>:5555          # accept the prompt on the TV
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
-
-At this point TV Home is installed but **not yet your Home screen**: open it from the
-Apps list to try it and sign in to Plex.
-
-### Make it the Home screen
-
-First note which app is your Home screen now, so you can restore it later:
-
-```bash
-adb shell cmd role get-role-holders --user 0 android.app.role.HOME
-```
-
-Typical stock launchers:
-
-| System | Stock launcher package |
-|---|---|
-| Google TV | `com.google.android.apps.tv.launcherx` |
-| Android TV | `com.google.android.tvlauncher` |
-| Others | whatever the command above prints |
-
-**Android 10 and newer:**
-
-```bash
-adb shell cmd role add-role-holder --user 0 android.app.role.HOME io.github.pedrograu.tvhome
-adb shell cmd role get-role-holders --user 0 android.app.role.HOME   # should print io.github.pedrograu.tvhome
-```
-
-**Android 8 and 9:** press Home on the remote and choose TV Home, or set it under
-Settings → Apps → Default apps → Home app, if your device offers that.
-
-Press Home and check that TV Home appears. Many devices, Google TV especially, keep sending
-you back to the stock launcher. In that case you also have to disable the stock launcher
-(`adb shell pm disable-user --user 0 <stock launcher package>`), and that step needs care:
-
-- **Do it last**, only after TV Home works as Home.
-- **On Google TV, check the setup wizard first.** If the stock launcher is disabled while the
-  setup wizard (`com.google.android.tungsten.setupwraith`) is still enabled, the wizard can
-  take over Home and crash-loop. The wizard may also own your saved Wi-Fi network.
-  [CleanYourTV](https://github.com/Gathin23/cleanyourtv) documents the safe order, with lists
-  for hundreds of models.
-
-### Restore the stock home screen
-
-```bash
-adb shell pm enable <stock launcher package>
-adb shell cmd role add-role-holder --user 0 android.app.role.HOME <stock launcher package>
-```
-
-If you disabled the Google TV setup wizard, re-enable it **after** the stock launcher:
-`adb shell pm enable com.google.android.tungsten.setupwraith`.
-
-To remove TV Home completely: `adb uninstall io.github.pedrograu.tvhome`.
-
-When you're done, turn **USB debugging off** again.
-
-## Signing out of Plex
-
-"Sign out of Plex" on the home screen deletes the tokens, the cached rows and the cached
-images from the device. To also revoke access on Plex's side, remove the "TV Home" device at
-plex.tv → Account → Authorized Devices.

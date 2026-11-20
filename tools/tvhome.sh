@@ -1,0 +1,291 @@
+#!/usr/bin/env bash
+# TV Home device helper: install, make Home, lock, and roll back, safely and in order.
+#
+#   tools/tvhome.sh connect <tv-ip>     connect over the network (accept the prompt on the TV)
+#   tools/tvhome.sh check               show the device, current Home app and what would change
+#   tools/tvhome.sh install [apk]       install or update TV Home (does not change Home)
+#   tools/tvhome.sh home                make TV Home the Home app (stock launcher stays enabled)
+#   tools/tvhome.sh lock [--yes]        disable the stock launcher so it can't take Home back
+#   tools/tvhome.sh rollback [--uninstall] [--yes]
+#                                       undo everything: stock launcher back as Home
+#   tools/tvhome.sh status              Home app and what this script has disabled
+#
+# Before changing anything, the device's original state is saved in ~/.tvhome/<device>.state
+# (original Home app, and every package disabled, in order). `rollback` reads it.
+# With several devices connected, pick one with TV=<ip>:5555.
+set -euo pipefail
+
+PKG="io.github.pedrograu.tvhome"
+GTV_LAUNCHER="com.google.android.apps.tv.launcherx"
+ATV_LAUNCHER="com.google.android.tvlauncher"
+SETUP_WIZARD="com.google.android.tungsten.setupwraith"
+STATE_DIR="${TVHOME_STATE_DIR:-$HOME/.tvhome}"
+ADB="${ADB:-adb}"
+DEFAULT_APK="$(cd "$(dirname "$0")/.." && pwd)/app/build/outputs/apk/debug/app-debug.apk"
+
+# ---------- output ----------
+say()  { printf '%s\n' "$*"; }
+ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
+warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
+die()  { printf '\033[31mError:\033[0m %s\n' "$*" >&2; exit 1; }
+
+confirm() {
+  [[ "${ASSUME_YES:-0}" == 1 ]] && return 0
+  local reply
+  read -r -p "$1 [y/N] " reply
+  [[ "$reply" =~ ^[Yy]$ ]]
+}
+
+# ---------- adb ----------
+need_adb() { command -v "$ADB" >/dev/null 2>&1 || die "adb not found. Install Android platform-tools first."; }
+a()  { if [[ -n "${TV:-}" ]]; then "$ADB" -s "$TV" "$@"; else "$ADB" "$@"; fi; }
+sh_() { a shell "$@" | tr -d '\r'; }
+
+require_device() {
+  need_adb
+  local state
+  state="$(a get-state 2>&1 || true)"
+  case "$state" in
+    device) ;;
+    *unauthorized*) die "The TV hasn't allowed this computer yet. Accept the 'Allow USB debugging?' prompt on the TV." ;;
+    *more\ than\ one*) die "Several devices are connected. Choose one with TV=<ip>:5555 $0 ..." ;;
+    *) die "No TV connected. Run: $0 connect <tv-ip>" ;;
+  esac
+}
+
+sdk()        { sh_ getprop ro.build.version.sdk; }
+device_id()  {
+  local id
+  id="$(sh_ getprop ro.serialno)"
+  [[ -z "$id" ]] && id="$(sh_ getprop ro.product.model | tr ' ' '_')"
+  printf '%s' "$id"
+}
+installed()  { sh_ pm list packages "$1" | grep -x "package:$1" >/dev/null; }
+disabled()   { sh_ pm list packages -d "$1" | grep -x "package:$1" >/dev/null; }
+enabled()    { installed "$1" && ! disabled "$1"; }
+
+home_app() {
+  if (( $(sdk) >= 29 )); then
+    sh_ cmd role get-role-holders --user 0 android.app.role.HOME | head -n 1
+  else
+    sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME \
+      | tail -n 1 | cut -d/ -f1
+  fi
+}
+
+stock_launcher() {
+  if installed "$GTV_LAUNCHER"; then echo "$GTV_LAUNCHER"
+  elif installed "$ATV_LAUNCHER"; then echo "$ATV_LAUNCHER"
+  else state_get ORIGINAL_HOME
+  fi
+}
+
+is_google_tv() { installed "$GTV_LAUNCHER"; }
+
+set_home() {
+  local pkg="$1"
+  if (( $(sdk) >= 29 )); then
+    sh_ cmd role add-role-holder --user 0 android.app.role.HOME "$pkg" >/dev/null
+  else
+    warn "Android $(sh_ getprop ro.build.version.release) can't switch Home from adb."
+    warn "Press Home on the remote and choose the app, or use Settings → Apps → Default apps → Home app."
+  fi
+}
+
+go_home() { sh_ am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null || true; }
+
+# ---------- saved state ----------
+state_file() { echo "$STATE_DIR/$(device_id).state"; }
+state_get()  { local f; f="$(state_file)"; [[ -f "$f" ]] && grep -E "^$1=" "$f" | tail -n 1 | cut -d= -f2- || true; }
+state_set()  {
+  local f; f="$(state_file)"
+  mkdir -p "$STATE_DIR"; touch "$f"
+  grep -vE "^$1=" "$f" > "$f.tmp" || true
+  printf '%s=%s\n' "$1" "$2" >> "$f.tmp"
+  mv "$f.tmp" "$f"
+}
+
+# Saves the original Home app once. Later runs never overwrite it, so rollback
+# always returns to what the TV had before TV Home.
+save_original_state() {
+  if [[ -z "$(state_get ORIGINAL_HOME)" ]]; then
+    local home; home="$(home_app)"
+    [[ "$home" == "$PKG" || -z "$home" ]] && home="$(stock_launcher)"
+    state_set ORIGINAL_HOME "$home"
+    state_set MODEL "$(sh_ getprop ro.product.model)"
+    ok "Saved original state to $(state_file) (Home app: $home)"
+  fi
+}
+
+record_disabled() {
+  local list; list="$(state_get DISABLED)"
+  [[ " $list " == *" $1 "* ]] || state_set DISABLED "${list:+$list }$1"
+}
+
+disable_pkg() {
+  local pkg="$1"
+  if disabled "$pkg"; then ok "$pkg already disabled"; record_disabled "$pkg"; return; fi
+  sh_ pm disable-user --user 0 "$pkg" >/dev/null
+  disabled "$pkg" || die "Could not disable $pkg"
+  record_disabled "$pkg"
+  ok "Disabled $pkg"
+}
+
+enable_pkg() {
+  local pkg="$1"
+  installed "$pkg" || return 0
+  if disabled "$pkg"; then
+    sh_ pm enable --user 0 "$pkg" >/dev/null
+    disabled "$pkg" && die "Could not re-enable $pkg"
+    ok "Re-enabled $pkg"
+  fi
+}
+
+# Wi-Fi networks saved during first setup can belong to the Google TV setup wizard;
+# disabling the wizard then deletes them and the TV drops off the network.
+wifi_owned_by_wizard() { sh_ dumpsys wifi | grep -o 'cname=[^ ]*' | grep "$SETUP_WIZARD" >/dev/null; }
+
+# ---------- commands ----------
+cmd_connect() {
+  need_adb
+  local ip="${1:-}"; [[ -n "$ip" ]] || die "Usage: $0 connect <tv-ip>"
+  [[ "$ip" == *:* ]] || ip="$ip:5555"
+  "$ADB" connect "$ip"
+  say "If the TV shows 'Allow USB debugging?', choose Allow (tick 'Always allow from this computer')."
+  say "Then run: TV=$ip $0 check"
+}
+
+cmd_check() {
+  require_device
+  local sdk_v home stock
+  sdk_v="$(sdk)"; home="$(home_app)"; stock="$(stock_launcher)"
+  say "Device:        $(sh_ getprop ro.product.manufacturer) $(sh_ getprop ro.product.model)"
+  say "Android:       $(sh_ getprop ro.build.version.release) (API $sdk_v)"
+  say "System:        $(is_google_tv && echo 'Google TV' || echo 'Android TV')"
+  say "Home app now:  ${home:-unknown}"
+  say "Stock launcher: ${stock:-not found} $(disabled "$stock" 2>/dev/null && echo '(disabled)' || true)"
+  say "TV Home:       $(installed "$PKG" && echo installed || echo 'not installed')"
+  (( sdk_v >= 26 )) || warn "Android 8.0 or newer is required."
+  (( sdk_v >= 29 )) || warn "Android 8/9: Home must be chosen on the TV (the script can't switch it)."
+  if is_google_tv && enabled "$SETUP_WIZARD"; then
+    if wifi_owned_by_wizard; then
+      warn "Your Wi-Fi network was saved by the setup wizard. Before 'lock', forget the network and"
+      warn "join it again in Settings → Network & Internet, then re-run check."
+    else
+      ok "Wi-Fi network is safe to keep when the setup wizard is disabled"
+    fi
+  fi
+  [[ -f "$(state_file)" ]] && say "Saved state:   $(state_file)"
+  return 0
+}
+
+cmd_install() {
+  require_device
+  local apk="${1:-$DEFAULT_APK}"
+  [[ -f "$apk" ]] || die "APK not found: $apk. Build it with ./gradlew assembleDebug, or pass the APK path."
+  (( $(sdk) >= 26 )) || die "Android 8.0 or newer is required."
+  save_original_state
+  local out
+  out="$(a install -r "$apk" 2>&1 || true)"
+  if [[ "$out" == *Success* ]]; then
+    ok "TV Home installed. Open it from the Apps list to try it (Home is unchanged)."
+  elif [[ "$out" == *INSTALL_FAILED_UPDATE_INCOMPATIBLE* ]]; then
+    die "This APK is signed with a different key than the installed one. Run '$0 rollback --uninstall' first (you'll need to sign in to Plex again)."
+  else
+    die "Install failed: $out"
+  fi
+}
+
+cmd_home() {
+  require_device
+  installed "$PKG" || die "TV Home isn't installed. Run: $0 install"
+  save_original_state
+  set_home "$PKG"
+  go_home
+  if [[ "$(home_app)" == "$PKG" ]]; then
+    ok "TV Home is now the Home app. Press Home on the remote to check."
+    say "If the stock home screen keeps coming back, run: $0 lock"
+  else
+    warn "Home is still $(home_app)."
+  fi
+}
+
+cmd_lock() {
+  require_device
+  [[ "$(home_app)" == "$PKG" ]] || die "TV Home must be the Home app first. Run: $0 home"
+  save_original_state
+  local stock; stock="$(stock_launcher)"
+  [[ -n "$stock" && "$stock" != "$PKG" ]] || die "Couldn't find the stock launcher."
+
+  say "This disables:"
+  if is_google_tv && enabled "$SETUP_WIZARD"; then say "  1. $SETUP_WIZARD (Google TV setup wizard)"; fi
+  say "  - $stock (stock home screen)"
+  say "Undo any time with: $0 rollback"
+  confirm "Continue?" || die "Cancelled. Nothing changed."
+
+  # Order matters on Google TV: the setup wizard goes first. If the launcher is disabled
+  # while the wizard is enabled, the wizard takes over Home and can crash-loop the system.
+  if is_google_tv && enabled "$SETUP_WIZARD"; then
+    wifi_owned_by_wizard && die "Your Wi-Fi network belongs to the setup wizard; disabling it would drop the TV off the network. Forget the network and join it again in Settings, then retry."
+    disable_pkg "$SETUP_WIZARD"
+  fi
+  disable_pkg "$stock"
+  go_home
+  [[ "$(home_app)" == "$PKG" ]] && ok "Locked: TV Home is the only Home app." || warn "Home is now $(home_app). Run: $0 rollback"
+}
+
+cmd_rollback() {
+  require_device
+  local uninstall=0
+  for arg in "$@"; do [[ "$arg" == "--uninstall" ]] && uninstall=1; done
+  local original stock disabled_list
+  original="$(state_get ORIGINAL_HOME)"
+  stock="$(stock_launcher)"
+  [[ -z "$original" || "$original" == "$PKG" ]] && original="$stock"
+  disabled_list="$(state_get DISABLED)"
+
+  say "Rolling back $(sh_ getprop ro.product.model): Home → ${original:-stock launcher}"
+  confirm "Continue?" || die "Cancelled. Nothing changed."
+
+  # Reverse order of 'lock': stock launcher first, then the setup wizard, then anything else.
+  [[ -n "$original" ]] && enable_pkg "$original"
+  [[ -n "$stock" && "$stock" != "$original" ]] && enable_pkg "$stock"
+  [[ -n "$original" ]] && set_home "$original"
+  enable_pkg "$SETUP_WIZARD"
+  for pkg in $disabled_list; do enable_pkg "$pkg"; done
+
+  if (( uninstall )); then
+    a uninstall "$PKG" >/dev/null 2>&1 && ok "Uninstalled TV Home" || warn "TV Home was not installed"
+  fi
+  go_home
+  ok "Home app is now $(home_app)"
+  if [[ -f "$(state_file)" ]]; then mv "$(state_file)" "$(state_file).rolled-back"; fi
+  say "Done. Remember to turn USB debugging off when you're finished."
+}
+
+cmd_status() {
+  require_device
+  say "Home app:  $(home_app)"
+  say "Disabled by this script: $(state_get DISABLED)"
+  say "Original Home app:       $(state_get ORIGINAL_HOME)"
+}
+
+main() {
+  local cmd="${1:-help}"; shift || true
+  local args=()
+  for arg in "$@"; do
+    if [[ "$arg" == "--yes" || "$arg" == "-y" ]]; then ASSUME_YES=1; else args+=("$arg"); fi
+  done
+  case "$cmd" in
+    connect)  cmd_connect "${args[@]+"${args[@]}"}" ;;
+    check)    cmd_check ;;
+    install)  cmd_install "${args[@]+"${args[@]}"}" ;;
+    home)     cmd_home ;;
+    lock)     cmd_lock ;;
+    rollback) cmd_rollback "${args[@]+"${args[@]}"}" ;;
+    status)   cmd_status ;;
+    *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+  esac
+}
+
+main "$@"
