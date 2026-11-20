@@ -1,0 +1,103 @@
+package io.github.pedrograu.tvhome.plex
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Pure JSON parsing for plex.tv and Plex Media Server responses (unit-tested). */
+object PlexParsing {
+
+    fun pin(json: String): PlexPin {
+        val o = JSONObject(json)
+        return PlexPin(id = o.getLong("id"), code = o.getString("code"))
+    }
+
+    /** Returns the account token once the user has entered the code, otherwise null. */
+    fun pinToken(json: String): String? {
+        val o = JSONObject(json)
+        return o.optStringOrNull("authToken")
+    }
+
+    fun servers(json: String): List<PlexServer> {
+        val array = JSONArray(json)
+        return (0 until array.length()).map { array.getJSONObject(it) }
+            .filter { it.optString("provides").split(",").contains("server") }
+            .map { o ->
+                val conns = o.optJSONArray("connections") ?: JSONArray()
+                PlexServer(
+                    name = o.optString("name", "Plex"),
+                    machineId = o.getString("clientIdentifier"),
+                    owned = o.optBoolean("owned", false),
+                    accessToken = o.optStringOrNull("accessToken"),
+                    connections = (0 until conns.length()).map { conns.getJSONObject(it) }.map { c ->
+                        PlexConnection(
+                            uri = c.getString("uri"),
+                            protocol = c.optString("protocol"),
+                            local = c.optBoolean("local", false),
+                            relay = c.optBoolean("relay", false),
+                        )
+                    },
+                )
+            }
+    }
+
+    /**
+     * Connections to try, best first. Only HTTPS is used, so the token is never sent in
+     * clear text; relays are skipped because they are slow and bandwidth-limited.
+     */
+    fun connectionOrder(server: PlexServer): List<PlexConnection> =
+        server.connections
+            .filter { it.protocol == "https" && !it.relay && it.uri.startsWith("https://") }
+            .sortedByDescending { it.local }
+
+    fun items(json: String): List<PlexItem> {
+        val container = JSONObject(json).optJSONObject("MediaContainer") ?: return emptyList()
+        val metadata = container.optJSONArray("Metadata") ?: return emptyList()
+        return (0 until metadata.length()).map { item(metadata.getJSONObject(it)) }
+    }
+
+    private fun item(o: JSONObject): PlexItem {
+        val type = o.optString("type")
+        val title = o.optString("title")
+        val duration = o.optLong("duration", 0)
+        val offset = o.optLong("viewOffset", 0)
+        val progress = if (duration > 0 && offset > 0) (offset.toFloat() / duration).coerceIn(0f, 1f) else null
+
+        return when (type) {
+            "episode" -> PlexItem(
+                ratingKey = o.getString("ratingKey"),
+                type = type,
+                title = o.optStringOrNull("grandparentTitle") ?: title,
+                subtitle = episodeLabel(o, title),
+                posterPath = o.optStringOrNull("grandparentThumb") ?: o.optStringOrNull("parentThumb")
+                    ?: o.optStringOrNull("thumb"),
+                progress = progress,
+            )
+            "season" -> PlexItem(
+                ratingKey = o.getString("ratingKey"),
+                type = type,
+                title = o.optStringOrNull("parentTitle") ?: title,
+                subtitle = title,
+                posterPath = o.optStringOrNull("thumb") ?: o.optStringOrNull("parentThumb"),
+                progress = null,
+            )
+            else -> PlexItem(
+                ratingKey = o.getString("ratingKey"),
+                type = type,
+                title = title,
+                subtitle = o.optStringOrNull("year"),
+                posterPath = o.optStringOrNull("thumb"),
+                progress = progress,
+            )
+        }
+    }
+
+    private fun episodeLabel(o: JSONObject, title: String): String {
+        val season = o.optInt("parentIndex", -1)
+        val episode = o.optInt("index", -1)
+        return if (season >= 0 && episode >= 0) "S$season · E$episode  $title" else title
+    }
+
+    /** org.json returns the string "null" for JSON null; treat that and blanks as absent. */
+    private fun JSONObject.optStringOrNull(name: String): String? =
+        if (!has(name) || isNull(name)) null else optString(name).takeIf { it.isNotBlank() }
+}

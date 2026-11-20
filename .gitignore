@@ -1,0 +1,21 @@
+# Build output
+.gradle/
+build/
+app/build/
+*.apk
+*.aab
+
+# Local machine config (SDK path, signing, secrets)
+local.properties
+*.jks
+*.keystore
+keystore.properties
+.env
+secrets.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+captures/
+.kotlin/
