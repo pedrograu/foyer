@@ -28,6 +28,8 @@ Open this repository in an AI coding agent on your computer (for example
 The agent walks you through it. It tells you when to press something on the TV or your phone,
 and asks before each change. [PROMPT.md](PROMPT.md) has the full instructions it follows.
 
+In Claude Code you can also type **`/install-tv`**, and **`/rollback-tv`** to undo.
+
 ## Install by hand
 
 1. On the TV, turn on **Developer options** (Settings → Device Preferences → About → select
