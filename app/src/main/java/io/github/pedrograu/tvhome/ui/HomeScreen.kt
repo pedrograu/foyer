@@ -27,7 +27,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,6 +38,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -59,6 +63,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -96,7 +104,9 @@ import coil.compose.SubcomposeAsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import androidx.activity.compose.BackHandler
 import io.github.pedrograu.tvhome.HomeState
+import io.github.pedrograu.tvhome.LibraryState
 import io.github.pedrograu.tvhome.PlexState
 import io.github.pedrograu.tvhome.Poster
 import io.github.pedrograu.tvhome.apps.AppEntry
@@ -115,6 +125,10 @@ class HomeActions(
     val addToTopBar: (AppEntry) -> Unit = {},
     val removeFromTopBar: (AppEntry) -> Unit = {},
     val moveInTopBar: (AppEntry, Int) -> Unit = { _, _ -> },
+    /** Opens a library's tab, or Home for null. */
+    val showTab: (String?) -> Unit = {},
+    val refreshLibrary: (String) -> Unit = {},
+    val toggleLibrary: (String) -> Unit = {},
 )
 
 /** Wait for the remote to pause before swapping the background (no image per card scrolled past). */
@@ -123,10 +137,10 @@ private val HERO_HEIGHT = 228.dp
 private val LOGO_HEIGHT = 96.dp
 
 /** Side margin of the screen. Rows scroll through it, so cards slide off the screen edge. */
-private val MARGIN = 48.dp
+internal val MARGIN = 48.dp
 private val CARD_WIDTH = 168.dp
-private val CARD_SHAPE = RoundedCornerShape(8.dp)
-private val PILL_SHAPE = RoundedCornerShape(50)
+internal val CARD_SHAPE = RoundedCornerShape(8.dp)
+internal val PILL_SHAPE = RoundedCornerShape(50)
 
 @Composable
 fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
@@ -162,7 +176,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
     // Screen colours follow the hero's art, fading over 600 ms. They are read only while
     // drawing (State, not values), so the fade repaints without recomposing the rows.
     val context = LocalContext.current
-    val heroArt = hero?.backdropUrl
+    val heroArt = if (state.tab == null) hero?.backdropUrl else null
     val artTheme by produceState<ArtColors.Theme?>(initialValue = null, heroArt) {
         value = heroArt?.let { loadArtTheme(context, it) }
     }
@@ -188,6 +202,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
     // release only counts after an OK press made in edit mode.
     var editing by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf<Int?>(null) } // the free place being filled
+    var choosingLibraries by remember { mutableStateOf(false) }
     val okPressed = remember { BooleanArray(1) }
     val startEditing: (AppEntry) -> Unit = start@{ app ->
         val pkg = app.packageName
@@ -229,6 +244,12 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
         true // while editing, every key belongs to the edit
     }
 
+    // Back on the Movies or TV Shows tab returns to Home.
+    BackHandler(enabled = state.tab != null) {
+        actions.showTab(null)
+        focusOn("home")
+    }
+
     LaunchedEffect(focusTarget) {
         if (focusTarget != null) {
             withFrameNanos { }
@@ -237,11 +258,19 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
     }
 
     Box(Modifier.fillMaxSize().drawBehind { drawRect(background.value) }) {
-        if (plex is PlexState.Ready) Backdrop(hero?.backdropUrl, background)
+        if (plex is PlexState.Ready && state.tab == null) Backdrop(hero?.backdropUrl, background)
 
         Column(Modifier.fillMaxSize().padding(top = 20.dp)) {
             TopBar(state, actions, clock, editing = editing, onLongPress = startEditing, onEditKey = editKey,
-                onAddApp = { picking = it }, requester = requester, modifier = Modifier.padding(horizontal = MARGIN))
+                onAddApp = { picking = it }, onLibraries = { choosingLibraries = true }, requester = requester,
+                modifier = Modifier.padding(horizontal = MARGIN))
+            val section = state.library.sections.find { it.key == state.tab }
+            if (plex is PlexState.Ready && section != null) {
+                val lib = state.library
+                LibraryScreen(section, lib.content[section.key], section.key in lib.loading, lib.error, actions.openPoster) {
+                    actions.refreshLibrary(section.key)
+                }
+            } else {
             if (plex is PlexState.Ready) {
                 HeroDetails(hero, Modifier.padding(horizontal = MARGIN).height(HERO_HEIGHT))
             } else {
@@ -293,6 +322,20 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
                 }
             }
             }
+            }
+        }
+
+        // Below the top bar, so it never pushes the tabs off the screen.
+        (plex as? PlexState.Ready)?.offlineNotice?.let {
+            Text(it, color = Palette.warn, fontSize = 13.sp, maxLines = 1,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 66.dp, end = MARGIN))
+        }
+
+        if (choosingLibraries) {
+            LibrariesPanel(state.library, actions.toggleLibrary, onDismiss = {
+                choosingLibraries = false
+                focusOn("menu")
+            })
         }
 
         picking?.let { place ->
@@ -536,6 +579,7 @@ private fun TopBar(
     onLongPress: (AppEntry) -> Unit,
     onEditKey: (AppEntry, KeyEvent) -> Boolean,
     onAddApp: (place: Int) -> Unit,
+    onLibraries: () -> Unit,
     requester: (String) -> FocusRequester,
     modifier: Modifier = Modifier,
 ) {
@@ -564,22 +608,34 @@ private fun TopBar(
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
         if (plex is PlexState.Ready) {
-            plex.offlineNotice?.let {
-                Text(it, color = Palette.warn, fontSize = 13.sp)
-                Spacer(Modifier.width(16.dp))
+            // Home and one tab per library; they scroll sideways if they don't all fit.
+            Box(Modifier.weight(1f).padding(start = 16.dp), contentAlignment = Alignment.CenterEnd) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    TabPill("Home", state.tab == null) { actions.showTab(null) }
+                    state.library.visible.forEach { section ->
+                        key(section.key) {
+                            Spacer(Modifier.width(4.dp))
+                            TabPill(section.title, state.tab == section.key) { actions.showTab(section.key) }
+                        }
+                    }
+                }
             }
-            Text(plex.serverName, color = Palette.muted, fontSize = 13.sp)
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             MenuPill(
                 "Menu",
-                listOf("Refresh" to actions.refresh, "Sign out of Plex" to actions.signOut, "Settings" to actions.openSettings),
+                listOf(
+                    "Refresh" to actions.refresh,
+                    "Libraries" to onLibraries,
+                    "Sign out of Plex" to actions.signOut,
+                    "Settings" to actions.openSettings,
+                ),
+                modifier = Modifier.focusRequester(requester("menu")),
             )
         } else {
             Pill("Settings", actions.openSettings)
         }
-        Text("·", color = Palette.muted, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 14.dp))
+        Spacer(Modifier.width(16.dp))
         Clock(clock)
     }
 }
@@ -679,6 +735,94 @@ private fun DrawScope.editHints(scale: Float, left: Boolean, right: Boolean) {
     drawLine(Color.White, Offset(center.x - k, center.y + k), Offset(center.x + k, center.y - k), stroke)
 }
 
+/**
+ * Chooses which libraries appear as tabs: every movie and TV library on the server, each with
+ * a check box. OK toggles one; Back closes the panel.
+ */
+@Composable
+private fun LibrariesPanel(library: LibraryState, onToggle: (String) -> Unit, onDismiss: () -> Unit) {
+    Popup(alignment = Alignment.Center, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        val first = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            runCatching { first.requestFocus() }
+        }
+        Column(
+            Modifier.width(360.dp).background(Palette.surface, RoundedCornerShape(16.dp)).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("Libraries", fontSize = 13.sp, color = Palette.muted, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+            if (library.sections.isEmpty()) {
+                Text("No movie or TV libraries found yet.", fontSize = 15.sp, color = Color.White,
+                    modifier = Modifier.padding(12.dp).focusRequester(first).focusable())
+            }
+            library.sections.forEachIndexed { index, section ->
+                val shown = section.key !in library.hidden
+                Surface(
+                    onClick = { onToggle(section.key) },
+                    modifier = Modifier.fillMaxWidth().let { if (index == 0) it.focusRequester(first) else it },
+                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+                    colors = ClickableSurfaceDefaults.colors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White,
+                        focusedContainerColor = Color.White,
+                        focusedContentColor = Palette.background,
+                    ),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CheckMark(shown, LocalContentColor.current)
+                        Spacer(Modifier.width(12.dp))
+                        Text(section.title, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (section.type == "movie") "Movies" else "TV", fontSize = 12.sp, color = LocalContentColor.current.copy(alpha = 0.6f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A drawn check box: an outline, filled with a tick when [checked]. */
+@Composable
+private fun CheckMark(checked: Boolean, color: Color) {
+    Box(Modifier.size(18.dp).drawBehind {
+        val r = 3.dp.toPx()
+        if (checked) {
+            drawRoundRect(color, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r))
+            val tick = Path().apply {
+                moveTo(size.width * 0.25f, size.height * 0.52f)
+                lineTo(size.width * 0.43f, size.height * 0.7f)
+                lineTo(size.width * 0.76f, size.height * 0.32f)
+            }
+            // The tick takes the opposite of the box's colour, so it shows on a light or dark row.
+            val tickColor = if (color.luminance() > 0.5f) Palette.background else Color.White
+            drawPath(tick, tickColor, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+        } else {
+            drawRoundRect(color, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
+        }
+    })
+}
+
+/** A tab in the top bar: plain text, a white pill when it is the current tab or focused. */
+@Composable
+private fun TabPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(PILL_SHAPE),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) Color.White.copy(alpha = 0.9f) else Color.Transparent,
+            contentColor = if (selected) Palette.background else Palette.soft,
+            focusedContainerColor = Color.White,
+            focusedContentColor = Palette.background,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+    ) {
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+    }
+}
+
 /** Rounded pill button: translucent, turning white when focused. */
 @Composable
 private fun Pill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -698,13 +842,41 @@ private fun Pill(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
-/** A pill that opens a small menu below it. Back or choosing an entry closes it. */
+/** A round button with a drawn ☰, the size of an app icon. */
 @Composable
-private fun MenuPill(label: String, entries: List<Pair<String, () -> Unit>>) {
+private fun MenuIcon(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(34.dp).semantics { contentDescription = label },
+        shape = ClickableSurfaceDefaults.shape(CircleShape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.White.copy(alpha = 0.12f),
+            contentColor = Color.White,
+            focusedContainerColor = Color.White,
+            focusedContentColor = Palette.background,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.15f),
+    ) {
+        val color = LocalContentColor.current
+        Box(Modifier.fillMaxSize().drawBehind {
+            val w = 7.dp.toPx()
+            val gap = 4.5.dp.toPx()
+            val stroke = 1.8.dp.toPx()
+            for (k in -1..1) {
+                val y = center.y + k * gap
+                drawLine(color, Offset(center.x - w, y), Offset(center.x + w, y), stroke, cap = StrokeCap.Round)
+            }
+        })
+    }
+}
+
+/** A ☰ button that opens a small menu below it. Back or choosing an entry closes it. */
+@Composable
+private fun MenuPill(label: String, entries: List<Pair<String, () -> Unit>>, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     val pill = remember { FocusRequester() }
     Box {
-        Pill(label, onClick = { open = true }, modifier = Modifier.focusRequester(pill))
+        MenuIcon(label, onClick = { open = true }, modifier = modifier.focusRequester(pill))
         if (open) {
             val offsetY = with(LocalDensity.current) { 44.dp.roundToPx() }
             val close = {
@@ -781,10 +953,10 @@ private fun RowTitle(text: String) {
 
 /** Thin white frame and a small lift on the focused card. */
 @Composable
-private fun cardBorder() = CardDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = CARD_SHAPE))
+internal fun cardBorder() = CardDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = CARD_SHAPE))
 
 @Composable
-private fun CardRow(
+internal fun CardRow(
     title: String,
     posters: List<Poster>,
     accent: State<Color>,
@@ -897,7 +1069,7 @@ private fun AppRow(
 }
 
 @Composable
-private fun Notice(
+internal fun Notice(
     message: String,
     buttonLabel: String? = null,
     onClick: (() -> Unit)? = null,

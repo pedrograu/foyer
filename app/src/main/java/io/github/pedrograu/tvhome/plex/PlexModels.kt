@@ -19,6 +19,9 @@ data class PlexServer(
     val connections: List<PlexConnection>,
 )
 
+/** A library on the server: its id, kind ("movie" or "show") and name. */
+data class PlexSection(val key: String, val type: String, val title: String)
+
 /** One title on the home screen. Image fields are server-relative paths, never full URLs. */
 data class PlexItem(
     val ratingKey: String,
@@ -39,6 +42,10 @@ data class PlexItem(
     val stillPath: String? = null,
     /** For episodes and seasons, the show's ratingKey (used to look up its logo; not cached). */
     val showKey: String? = null,
+    /** The title used for A–Z order ("Office, The"), when it differs from [title]. */
+    val sortTitle: String? = null,
+    /** When it was added to the library, in seconds since 1970. */
+    val addedAt: Long? = null,
     val summary: String? = null,
     val year: Int? = null,
     /** Age rating such as "PG-13" or "TV-MA". */

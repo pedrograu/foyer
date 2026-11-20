@@ -31,6 +31,8 @@ data class RowItemEntity(
     val artPath: String?,
     val logoPath: String?,
     val stillPath: String?,
+    val sortTitle: String?,
+    val addedAt: Long?,
     val summary: String?,
     val year: Int?,
     val contentRating: String?,
@@ -49,6 +51,8 @@ data class RowItemEntity(
         artPath = artPath,
         logoPath = logoPath,
         stillPath = stillPath,
+        sortTitle = sortTitle,
+        addedAt = addedAt,
         summary = summary,
         year = year,
         contentRating = contentRating,
@@ -70,6 +74,8 @@ data class RowItemEntity(
             artPath = item.artPath,
             logoPath = item.logoPath,
             stillPath = item.stillPath,
+            sortTitle = item.sortTitle,
+            addedAt = item.addedAt,
             summary = item.summary,
             year = item.year,
             contentRating = item.contentRating,
@@ -84,8 +90,12 @@ data class RowItemEntity(
 @Dao
 interface RowDao {
 
-    @Query("SELECT * FROM row_items ORDER BY row, position")
-    fun observeAll(): Flow<List<RowItemEntity>>
+    @Query("SELECT * FROM row_items WHERE row IN (:rows) ORDER BY row, position")
+    fun observeRows(rows: List<String>): Flow<List<RowItemEntity>>
+
+    /** Every saved library (rows named by [Rows.library]). */
+    @Query("SELECT * FROM row_items WHERE row LIKE 'library:%' ORDER BY row, position")
+    fun observeLibraries(): Flow<List<RowItemEntity>>
 
     @Query("DELETE FROM row_items WHERE row = :row")
     suspend fun deleteRow(row: String)
@@ -104,7 +114,7 @@ interface RowDao {
     suspend fun clear()
 }
 
-@Database(entities = [RowItemEntity::class], version = 2, exportSchema = false)
+@Database(entities = [RowItemEntity::class], version = 3, exportSchema = false)
 abstract class PlexCacheDb : RoomDatabase() {
 
     abstract fun rows(): RowDao
@@ -126,4 +136,10 @@ abstract class PlexCacheDb : RoomDatabase() {
 object Rows {
     const val CONTINUE_WATCHING = "continue_watching"
     const val RECENTLY_ADDED = "recently_added"
+
+    /** A whole Plex library, for its tab. */
+    fun library(sectionKey: String) = "library:$sectionKey"
+
+    /** The library key of a [library] row name, or null for other rows. */
+    fun libraryKey(row: String): String? = row.removePrefix("library:").takeIf { row.startsWith("library:") }
 }

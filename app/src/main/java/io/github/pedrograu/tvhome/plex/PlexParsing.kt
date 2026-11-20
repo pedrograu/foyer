@@ -49,6 +49,22 @@ object PlexParsing {
             .filter { it.protocol == "https" && !it.relay && it.uri.startsWith("https://") }
             .sortedByDescending { it.local }
 
+    /** The server's movie and TV libraries (other kinds, such as music, are left out). */
+    fun sections(json: String): List<PlexSection> {
+        val container = JSONObject(json).optJSONObject("MediaContainer") ?: return emptyList()
+        val dirs = container.optJSONArray("Directory") ?: return emptyList()
+        return (0 until dirs.length()).map { dirs.getJSONObject(it) }
+            .map { PlexSection(it.optString("key"), it.optString("type"), it.optString("title")) }
+            .filter { it.key.isNotBlank() && (it.type == "movie" || it.type == "show") }
+    }
+
+    /** Saves a library list in the same shape the server sends, so [sections] reads it back. */
+    fun encodeSections(sections: List<PlexSection>): String {
+        val dirs = JSONArray()
+        sections.forEach { dirs.put(JSONObject().put("key", it.key).put("type", it.type).put("title", it.title)) }
+        return JSONObject().put("MediaContainer", JSONObject().put("Directory", dirs)).toString()
+    }
+
     fun items(json: String): List<PlexItem> {
         val container = JSONObject(json).optJSONObject("MediaContainer") ?: return emptyList()
         val metadata = container.optJSONArray("Metadata") ?: return emptyList()
@@ -73,6 +89,8 @@ object PlexParsing {
             posterPath = o.optStringOrNull("thumb"),
             artPath = o.optStringOrNull("art"),
             logoPath = logo,
+            sortTitle = o.optStringOrNull("titleSort"),
+            addedAt = o.optLong("addedAt", 0).takeIf { it > 0 },
             summary = o.optStringOrNull("summary"),
             year = year,
             contentRating = o.optStringOrNull("contentRating"),

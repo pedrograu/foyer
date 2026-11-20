@@ -6,6 +6,8 @@ A small, ad-free home screen for Android TV and Google TV, built around Plex.
 
 - **Your Plex library first**: Continue Watching and Recently Added as wide cards, with the
   focused title's background art, logo, details and summary. The screen's colours follow the art.
+- **A tab per Plex library** (movies and TV): the whole library as posters, A–Z, with a letter
+  strip to jump. Choose which libraries appear in Menu → Libraries.
 - **Your apps**: your favourites as icons in the top bar, and all of them in a row.
 - **Nothing else**: no ads, no Google recommendations, no tracking. It only talks to `plex.tv`
   (to sign in) and to your own Plex server.
@@ -91,8 +93,8 @@ Settings button or the remote's settings button.
 |---|---|
 | ![Sign-in screen showing a 4-character code to enter at plex.tv/link](docs/images/sign-in.png) | ![Signed-out home screen with a "Sign in to Plex" button above the Apps row](docs/images/signed-out.png) |
 | **Sign in** with a code at plex.tv/link: no password typed on the TV. | **Signed out**: apps still work; one button to connect Plex. |
-| ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) | |
-| **Server off**: rows, artwork and backgrounds come from the local cache. | |
+| ![A library tab: a row of recently added movies above an A–Z poster grid, with a letter strip on the right](docs/images/library.png) | ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) |
+| **A library tab**: newest first, then everything A–Z; jump with the letter strip. | **Server off**: rows, artwork and backgrounds come from the local cache. |
 
 The pictures are rendered from the app's real code. Titles and artwork are sample data.
 

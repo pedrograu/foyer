@@ -143,6 +143,35 @@ class PlexParsingTest {
     }
 
     @Test
+    fun keepsOnlyMovieAndShowLibraries() {
+        val json = """
+            {"MediaContainer":{"Directory":[
+              {"key":"1","type":"movie","title":"Películas"},
+              {"key":"2","type":"show","title":"Series"},
+              {"key":"3","type":"artist","title":"Music"}
+            ]}}
+        """.trimIndent()
+        assertEquals(
+            listOf(PlexSection("1", "movie", "Películas"), PlexSection("2", "show", "Series")),
+            PlexParsing.sections(json),
+        )
+    }
+
+    @Test
+    fun savedLibraryListReadsBack() {
+        val sections = listOf(PlexSection("1", "movie", "Películas"), PlexSection("7", "show", "Anime"))
+        assertEquals(sections, PlexParsing.sections(PlexParsing.encodeSections(sections)))
+    }
+
+    @Test
+    fun readsSortTitleAndAddedAt() {
+        val json = """{"MediaContainer":{"Metadata":[{"ratingKey":"5","type":"show","title":"The Office","titleSort":"Office, The","addedAt":1700000000}]}}"""
+        val item = PlexParsing.items(json).single()
+        assertEquals("Office, The", item.sortTitle)
+        assertEquals(1_700_000_000L, item.addedAt)
+    }
+
+    @Test
     fun emptyContainerGivesNoItems() {
         assertTrue(PlexParsing.items("""{"MediaContainer":{"size":0}}""").isEmpty())
     }

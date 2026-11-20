@@ -71,6 +71,10 @@ class PlexAccount(private val http: OkHttpClient, private val clientId: String) 
  */
 class PlexServerApi(private val http: OkHttpClient, baseUri: String) {
 
+    private companion object {
+        const val LIBRARY_PAGE = 100
+    }
+
     val base = baseUri.trimEnd('/')
     val host: String = base.toHttpUrl().host
 
@@ -78,13 +82,25 @@ class PlexServerApi(private val http: OkHttpClient, baseUri: String) {
 
     suspend fun recentlyAdded(): List<PlexItem> = items("/library/recentlyAdded")
 
+    suspend fun sections(): List<PlexSection> {
+        val request = Request.Builder().url("$base/library/sections".toHttpUrl()).header("Accept", "application/json").get().build()
+        return PlexParsing.sections(Http.fetch(http, request))
+    }
+
+    /**
+     * Every title in a library, in pages so no single response gets huge. A page the server
+     * fails to send (500) is retried in smaller pieces; see [Paging].
+     */
+    suspend fun sectionItems(sectionKey: String): List<PlexItem> =
+        Paging.fetchAll(LIBRARY_PAGE) { start, size -> items("/library/sections/$sectionKey/all", start, size) }
+
     /** One title's own details, e.g. a show's, to find its logo. */
     suspend fun metadata(ratingKey: String): PlexItem? = items("/library/metadata/$ratingKey").firstOrNull()
 
-    private suspend fun items(path: String): List<PlexItem> {
+    private suspend fun items(path: String, start: Int = 0, size: Int = 24): List<PlexItem> {
         val url = "$base$path".toHttpUrl().newBuilder()
-            .addQueryParameter("X-Plex-Container-Start", "0")
-            .addQueryParameter("X-Plex-Container-Size", "24")
+            .addQueryParameter("X-Plex-Container-Start", start.toString())
+            .addQueryParameter("X-Plex-Container-Size", size.toString())
             .build()
         val request = Request.Builder().url(url).header("Accept", "application/json").get().build()
         return PlexParsing.items(Http.fetch(http, request))

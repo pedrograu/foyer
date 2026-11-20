@@ -30,6 +30,9 @@ import coil.request.SuccessResult
 import com.android.resources.Density
 import com.android.resources.ScreenOrientation
 import io.github.pedrograu.tvhome.HomeState
+import io.github.pedrograu.tvhome.LibraryState
+import io.github.pedrograu.tvhome.SectionContent
+import io.github.pedrograu.tvhome.plex.PlexSection
 import io.github.pedrograu.tvhome.PlexState
 import io.github.pedrograu.tvhome.Poster
 import io.github.pedrograu.tvhome.SignInState
@@ -79,20 +82,25 @@ class ScreenshotTest {
         // Warm the memory cache so every image is drawn in the first (and only) rendered frame,
         // including the ones inside lazy rows.
         val art = FakeArt(context)
-        val posters = ready().let { it.continueWatching + it.recentlyAdded }
-        posters.flatMap { listOf(it.cardUrl, it.backdropUrl) }.filterNotNull().forEach { url ->
+        val posters = ready().let { it.continueWatching + it.recentlyAdded } + library().content.values.flatMap { it.all + it.newest }
+        posters.flatMap { listOf(it.cardUrl, it.backdropUrl, it.posterUrl) }.filterNotNull().forEach { url ->
             loader.memoryCache!![MemoryCache.Key(url)] = MemoryCache.Value(art.render(url))
         }
     }
 
     @Test
     fun home() = snap {
-        HomeScreen(HomeState(apps = apps, plex = ready()), noActions, clock = clock)
+        HomeScreen(HomeState(apps = apps, plex = ready(), library = library()), noActions, clock = clock)
+    }
+
+    @Test
+    fun movies() = snap {
+        HomeState(apps = apps, plex = ready(), tab = "1", library = library()).let { HomeScreen(it, noActions, clock = clock) }
     }
 
     @Test
     fun homeOffline() = snap {
-        HomeScreen(HomeState(apps = apps, plex = ready(offline = true)), noActions, clock = clock)
+        HomeScreen(HomeState(apps = apps, plex = ready(offline = true), library = library()), noActions, clock = clock)
     }
 
     @Test
@@ -120,7 +128,7 @@ class ScreenshotTest {
                                     focusManager.moveFocus(direction)
                                 }
                         }
-                        HomeScreen(HomeState(apps = apps, plex = ready()), noActions, clock = clock)
+                        HomeScreen(HomeState(apps = apps, plex = ready(), library = library()), noActions, clock = clock)
                     }
                 }
             }
@@ -195,6 +203,27 @@ class ScreenshotTest {
         ),
         offlineNotice = if (offline) "Offline · showing saved rows" else null,
     )
+
+    /** An invented movie library, A–Z, the newest few on top. */
+    private fun library(): LibraryState {
+        val titles = listOf(
+            "A Quiet Harbor", "After the Rain", "Amber Fields", "Atlas", "Blue Hour", "Borderlands", "Bright Water",
+            "Canyon Road", "Cold Front", "Copper Sky", "Daybreak", "Driftwood", "Echo Park Nights", "Ember",
+            "Far North", "Field Notes", "Glass City", "Golden Mile", "Harvest Moon", "High Tide", "Iron Gate",
+        )
+        val movies = titles.mapIndexed { i, t ->
+            val key = "m$i"
+            Poster(
+                item = PlexItem(ratingKey = key, type = "movie", title = t, subtitle = null, posterPath = "/p/$key", artPath = "/a/$key",
+                    year = 2015 + i % 10, progress = if (i % 6 == 2) 0.4f else null, addedAt = 1_700_000_000L + i * 997L % 13),
+                cardUrl = "card:$key", backdropUrl = "art:$key", posterUrl = "poster:$key:$t",
+            )
+        }
+        return LibraryState(
+            sections = listOf(PlexSection("1", "movie", "Movies"), PlexSection("2", "show", "TV Shows"), PlexSection("3", "show", "Anime")),
+            content = mapOf("1" to SectionContent(movies, movies.sortedByDescending { it.item.addedAt }.take(8))),
+        )
+    }
 
     private fun poster(
         key: String, type: String, title: String, subtitle: String,

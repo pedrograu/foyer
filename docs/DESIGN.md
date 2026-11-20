@@ -74,6 +74,28 @@ adding one more source and one more row, without changing the rest.
 - Cards are 16:9. Continue Watching shows each show's art; Recently Added shows each new
   episode's own still, so several episodes of one show don't look the same.
 
+## Library tabs
+
+- The top bar has **Home** plus one pill per Plex **movie or TV library** the account can see,
+  named and ordered as on the server (music and photo libraries are left out). The pills
+  scroll sideways if they don't fit. **Menu → Libraries** lists every such library with a
+  check box to hide or show its tab (saved on the device). Back on a library tab returns to
+  Home. Focus stays on the pill, so tabs can be flipped through; Down enters the tab.
+- A tab shows the library's newest titles as a row of wide cards, then the whole library as
+  an A–Z poster grid (7 columns), with a letter strip on the right ("#", A–Z; letters with no
+  titles are dimmed and skipped). Holding Up or Down shows the current letter in large type.
+- Data flows like the rows. Each normal refresh reads `/library/sections` (one small request)
+  and keeps the list in preferences. Opening a tab fetches that library
+  (`/library/sections/<id>/all`, 100 titles per request) if it is older than 30 minutes,
+  sorts it A–Z (`LibraryIndex`: Plex's sort title, accents and case ignored, digits first) and
+  saves it in Room as a row named `library:<id>`. The screen observes Room. Libraries that
+  disappear from the server are deleted from the cache.
+- Some servers answer **500** for a page containing a title they can't send. `Paging` then
+  retries that page in smaller pieces down to single titles and skips only a title that still
+  fails (giving up after 10 in a row), so one bad title doesn't hide a whole library.
+- Posters (220×330) load only as they scroll into view and are not pre-downloaded, since a
+  library can hold thousands of titles; the disk cache keeps the ones already seen.
+
 ## Caching and memory (low-RAM devices)
 
 The scarce resource is RAM, not storage, so the app keeps a lot on disk and little in memory.

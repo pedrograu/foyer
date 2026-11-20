@@ -39,6 +39,9 @@ class MainActivity : ComponentActivity() {
             addToTopBar = viewModel::addToTopBar,
             removeFromTopBar = viewModel::removeFromTopBar,
             moveInTopBar = viewModel::moveInTopBar,
+            showTab = viewModel::showTab,
+            refreshLibrary = viewModel::refreshLibrary,
+            toggleLibrary = viewModel::toggleLibrary,
         )
 
         setContent {

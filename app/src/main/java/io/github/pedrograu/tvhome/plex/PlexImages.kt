@@ -9,6 +9,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  */
 object PlexImages {
 
+    /** Portrait poster for the library grid: a grid poster is about 216×324 px on a 1080p screen. */
+    fun poster(baseUri: String?, path: String?): String? = transcode(baseUri, path, POSTER_WIDTH, POSTER_HEIGHT)
+
+    const val POSTER_WIDTH = 220
+    const val POSTER_HEIGHT = 330
+
     /** Wide (16:9) art for a row card: the card is about 336×189 px on a 1080p screen. */
     fun card(baseUri: String?, path: String?): String? = transcode(baseUri, path, CARD_WIDTH, CARD_HEIGHT)
 
