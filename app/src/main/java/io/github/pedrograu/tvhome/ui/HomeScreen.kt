@@ -5,6 +5,7 @@ package io.github.pedrograu.tvhome.ui
 import android.content.Context
 import android.graphics.drawable.BitmapDrawable
 import android.text.format.DateFormat
+import android.widget.Toast
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -26,10 +27,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -50,8 +54,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -73,6 +87,7 @@ import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -101,9 +116,6 @@ class HomeActions(
     val removeFromTopBar: (AppEntry) -> Unit = {},
     val moveInTopBar: (AppEntry, Int) -> Unit = { _, _ -> },
 )
-
-/** The long-press menu of an app, opened from the top bar or from the Apps row. */
-private data class AppMenu(val app: AppEntry, val fromTopBar: Boolean)
 
 /** Wait for the remote to pause before swapping the background (no image per card scrolled past). */
 private const val HERO_DELAY_MS = 250L
@@ -157,18 +169,64 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
     val background = animateColorAsState(artTheme?.let { Color(it.background) } ?: Palette.background, tween(600), label = "background")
     val accent = animateColorAsState(artTheme?.let { Color(it.accent) } ?: Palette.accent, tween(600), label = "accent")
 
-    // Long-press menus for apps. Each app's icon and card has a focus requester, so focus can
-    // go back to it (or to its neighbour) when the menu closes and the top bar has changed.
-    var appMenu by remember { mutableStateOf<AppMenu?>(null) }
+    // Each app's icon and card has a focus requester, so focus can follow an icon that moved,
+    // or go to its neighbour when it is removed, once the top bar has been redrawn.
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val requester = { key: String -> requesters.getOrPut(key) { FocusRequester() } }
     var refocus by remember { mutableStateOf<Pair<String?, Long>?>(null) }
-    val focusAfterMenu = { key: String? -> refocus = key to System.nanoTime() }
+    val focusOn = { key: String? -> refocus = key to System.nanoTime() }
     LaunchedEffect(refocus) {
         val key = refocus?.first ?: return@LaunchedEffect
         withFrameNanos { }
         val moved = requesters[key]?.let { runCatching { it.requestFocus() }.isSuccess } ?: false
         if (!moved) runCatching { firstItem.requestFocus() }
+    }
+
+    // Top-bar edit mode. Holding OK on an app marks its top-bar icon (adding it first if it
+    // isn't there); then Left/Right move it, Down removes it, OK or Back finish. There is no
+    // menu, so the release of the long press can't land on anything: while editing, an OK
+    // release only counts after an OK press made in edit mode.
+    var editing by remember { mutableStateOf<String?>(null) }
+    var picking by remember { mutableStateOf<Int?>(null) } // the free place being filled
+    val okPressed = remember { BooleanArray(1) }
+    val startEditing: (AppEntry) -> Unit = start@{ app ->
+        val pkg = app.packageName
+        if (state.topBarApps.none { it.packageName == pkg }) {
+            if (state.topBarApps.size >= TopBarApps.MAX) {
+                Toast.makeText(context, "The top bar is full (${TopBarApps.MAX} apps). Remove one first.", Toast.LENGTH_SHORT).show()
+                return@start
+            }
+            actions.addToTopBar(app)
+        }
+        okPressed[0] = false
+        editing = pkg
+        focusOn("top:$pkg")
+    }
+    val editKey: (AppEntry, KeyEvent) -> Boolean = { app, event ->
+        val down = event.type == KeyEventType.KeyDown
+        val firstPress = down && event.nativeKeyEvent.repeatCount == 0
+        val top = "top:" + app.packageName
+        when (event.key) {
+            Key.DirectionLeft, Key.DirectionRight -> if (down) {
+                actions.moveInTopBar(app, if (event.key == Key.DirectionLeft) -1 else +1)
+                focusOn(top)
+            }
+            Key.DirectionDown -> if (firstPress) {
+                val bar = state.topBarApps
+                val i = bar.indexOfFirst { it.packageName == app.packageName }
+                // The next app slides into this place; if there is none, this place becomes a +.
+                val next = bar.getOrNull(i + 1)
+                actions.removeFromTopBar(app)
+                editing = null
+                focusOn(next?.let { "top:" + it.packageName } ?: "slot:$i")
+            }
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> when {
+                firstPress -> okPressed[0] = true
+                !down && okPressed[0] -> editing = null
+            }
+            Key.Back, Key.Escape -> if (!down) editing = null
+        }
+        true // while editing, every key belongs to the edit
     }
 
     LaunchedEffect(focusTarget) {
@@ -182,8 +240,8 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
         if (plex is PlexState.Ready) Backdrop(hero?.backdropUrl, background)
 
         Column(Modifier.fillMaxSize().padding(top = 20.dp)) {
-            TopBar(state, actions, clock, onLongPress = { appMenu = AppMenu(it, fromTopBar = true) }, requester = requester,
-                modifier = Modifier.padding(horizontal = MARGIN))
+            TopBar(state, actions, clock, editing = editing, onLongPress = startEditing, onEditKey = editKey,
+                onAddApp = { picking = it }, requester = requester, modifier = Modifier.padding(horizontal = MARGIN))
             if (plex is PlexState.Ready) {
                 HeroDetails(hero, Modifier.padding(horizontal = MARGIN).height(HERO_HEIGHT))
             } else {
@@ -230,51 +288,91 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
                     keepRowSpec {
                         AppRow(state.apps, actions.openApp, onFocus = { onApps = true },
                             firstFocus = if (focusTarget == "apps") firstItem else null,
-                            onLongPress = { appMenu = AppMenu(it, fromTopBar = false) }, requester = requester)
+                            onLongPress = startEditing, requester = requester)
                     }()
                 }
             }
             }
         }
 
-        appMenu?.let { menu ->
-            AppMenuPopup(menu, state.topBarApps, actions, onClose = { key ->
-                appMenu = null
-                focusAfterMenu(key)
-            })
+        picking?.let { place ->
+            val inBar = state.topBarApps.map { it.packageName }.toSet()
+            AppPicker(
+                apps = state.apps.filter { it.packageName !in inBar },
+                onPick = { app ->
+                    picking = null
+                    actions.addToTopBar(app)
+                    focusOn("top:" + app.packageName)
+                },
+                onDismiss = {
+                    picking = null
+                    focusOn("slot:$place")
+                },
+            )
         }
     }
 }
 
 /**
- * What an app's long-press menu offers. From the top bar: open, move, remove. From the Apps
- * row: open, and add to or remove from the top bar. Each entry says where focus goes after.
+ * Chooses an app for a free top-bar place: the installed apps not in the top bar, as icons
+ * with their names. Back closes it without changing anything.
  */
 @Composable
-private fun AppMenuPopup(menu: AppMenu, topBar: List<AppEntry>, actions: HomeActions, onClose: (focusKey: String?) -> Unit) {
-    val app = menu.app
-    val index = topBar.indexOfFirst { it.packageName == app.packageName }
-    val anchor = (if (menu.fromTopBar) "top:" else "row:") + app.packageName
-    val entries = buildList<Triple<String, () -> Unit, String?>> {
-        add(Triple("Open", { actions.openApp(app) }, anchor))
-        when {
-            menu.fromTopBar -> {
-                if (index > 0) add(Triple("Move left", { actions.moveInTopBar(app, -1) }, anchor))
-                if (index in 0 until topBar.lastIndex) add(Triple("Move right", { actions.moveInTopBar(app, +1) }, anchor))
-                val neighbour = topBar.getOrNull(index + 1) ?: topBar.getOrNull(index - 1)
-                add(Triple("Remove from top bar", { actions.removeFromTopBar(app) }, neighbour?.let { "top:" + it.packageName }))
+private fun AppPicker(apps: List<AppEntry>, onPick: (AppEntry) -> Unit, onDismiss: () -> Unit) {
+    Popup(alignment = Alignment.Center, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        val first = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            runCatching { first.requestFocus() }
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(5),
+            modifier = Modifier
+                .width(560.dp)
+                .heightIn(max = 380.dp)
+                .background(Palette.surface, RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(apps.size, key = { apps[it].packageName }) { index ->
+                val app = apps[index]
+                Surface(
+                    onClick = { onPick(app) },
+                    modifier = Modifier.let { if (index == 0) it.focusRequester(first) else it },
+                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+                    colors = ClickableSurfaceDefaults.colors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White,
+                        focusedContainerColor = Color.White.copy(alpha = 0.15f),
+                        focusedContentColor = Color.White,
+                    ),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        AppGlyph(app, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)))
+                        Spacer(Modifier.height(6.dp))
+                        Text(app.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
-            index >= 0 -> add(Triple("Remove from top bar", { actions.removeFromTopBar(app) }, anchor))
-            topBar.size >= TopBarApps.MAX -> add(Triple("Top bar is full (${TopBarApps.MAX} apps)", {}, anchor))
-            else -> add(Triple("Add to top bar", { actions.addToTopBar(app) }, anchor))
         }
     }
-    Popup(
-        alignment = Alignment.Center,
-        onDismissRequest = { onClose(anchor) },
-        properties = PopupProperties(focusable = true),
-    ) {
-        MenuList(app.label, entries.map { (text, action, focusKey) -> text to { onClose(focusKey); action() } })
+}
+
+/** An app's icon, or its initial on a dark square when it has none. */
+@Composable
+private fun AppGlyph(app: AppEntry, modifier: Modifier = Modifier) {
+    Box(modifier.background(Palette.background), contentAlignment = Alignment.Center) {
+        val icon = app.icon
+        if (icon != null) {
+            Image(icon, app.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Text(app.label.take(1), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
@@ -434,16 +532,35 @@ private fun TopBar(
     state: HomeState,
     actions: HomeActions,
     clock: Date?,
+    editing: String?,
     onLongPress: (AppEntry) -> Unit,
+    onEditKey: (AppEntry, KeyEvent) -> Boolean,
+    onAddApp: (place: Int) -> Unit,
     requester: (String) -> FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     val plex = state.plex
     Row(modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            state.topBarApps.forEach { app ->
+            val bar = state.topBarApps
+            bar.forEachIndexed { index, app ->
                 key(app.packageName) {
-                    AppIcon(app, actions.openApp, onLongPress, Modifier.focusRequester(requester("top:" + app.packageName)))
+                    val marked = app.packageName == editing
+                    AppIcon(
+                        app, marked, actions.openApp, onLongPress,
+                        canMoveLeft = index > 0, canMoveRight = index < bar.lastIndex,
+                        Modifier
+                            .focusRequester(requester("top:" + app.packageName))
+                            .onPreviewKeyEvent { if (marked) onEditKey(app, it) else false },
+                    )
+                }
+            }
+            // Free places, each a + that opens the app picker. None while an app is being moved.
+            if (editing == null) {
+                for (place in bar.size until TopBarApps.MAX) {
+                    key("slot:$place") {
+                        FreeSlot(onClick = { onAddApp(place) }, modifier = Modifier.focusRequester(requester("slot:$place")))
+                    }
                 }
             }
         }
@@ -467,17 +584,28 @@ private fun TopBar(
     }
 }
 
+/** A top-bar app icon. [marked]: being moved (edit mode), drawn larger with an amber frame. */
 @Composable
-private fun AppIcon(app: AppEntry, onClick: (AppEntry) -> Unit, onLongPress: (AppEntry) -> Unit, modifier: Modifier = Modifier) {
+private fun AppIcon(
+    app: AppEntry,
+    marked: Boolean,
+    onClick: (AppEntry) -> Unit,
+    onLongPress: (AppEntry) -> Unit,
+    canMoveLeft: Boolean,
+    canMoveRight: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val shape = RoundedCornerShape(8.dp)
+    val hints = if (marked) Modifier.drawBehind { editHints(MARKED_SCALE, canMoveLeft, canMoveRight) } else Modifier
+    val frame = if (marked) Border(BorderStroke(3.dp, Palette.accent), shape = shape) else Border(BorderStroke(2.dp, Color.White), shape = shape)
     Surface(
         onClick = { onClick(app) },
         onLongClick = { onLongPress(app) },
-        modifier = modifier.size(34.dp),
+        modifier = modifier.then(hints).size(34.dp),
         shape = ClickableSurfaceDefaults.shape(shape),
         colors = ClickableSurfaceDefaults.colors(containerColor = Palette.surface, focusedContainerColor = Palette.surface),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.2f),
-        border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = shape)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (marked) MARKED_SCALE else 1.2f),
+        border = ClickableSurfaceDefaults.border(focusedBorder = frame),
     ) {
         val icon = app.icon
         if (icon != null) {
@@ -487,6 +615,68 @@ private fun AppIcon(app: AppEntry, onClick: (AppEntry) -> Unit, onLongPress: (Ap
                 modifier = Modifier.align(Alignment.Center))
         }
     }
+}
+
+private const val MARKED_SCALE = 1.35f
+
+/** A free top-bar place: an outline with a +. Selecting it opens the app picker. */
+@Composable
+private fun FreeSlot(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(8.dp)
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(34.dp),
+        shape = ClickableSurfaceDefaults.shape(shape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent,
+            contentColor = Palette.muted,
+            focusedContainerColor = Color.White.copy(alpha = 0.15f),
+            focusedContentColor = Color.White,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.2f),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, Palette.muted.copy(alpha = 0.5f)), shape = shape),
+            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = shape),
+        ),
+    ) {
+        val color = LocalContentColor.current
+        Box(Modifier.fillMaxSize().drawBehind {
+            val c = center
+            val arm = 6.dp.toPx()
+            val stroke = 1.8.dp.toPx()
+            drawLine(color, Offset(c.x - arm, c.y), Offset(c.x + arm, c.y), stroke)
+            drawLine(color, Offset(c.x, c.y - arm), Offset(c.x, c.y + arm), stroke)
+        })
+    }
+}
+
+/**
+ * Edit-mode hints around a marked icon, drawn rather than written: arrows left and right
+ * (only where it can still move) and a small red ✕ below (Down removes it).
+ */
+private fun DrawScope.editHints(scale: Float, left: Boolean, right: Boolean) {
+    val cx = size.width / 2
+    val cy = size.height / 2
+    val halfW = size.width * scale / 2
+    val halfH = size.height * scale / 2
+    val gap = 6.dp.toPx()
+    val arrowW = 5.dp.toPx()
+    val arrowH = 9.dp.toPx()
+    if (left) {
+        val x = cx - halfW - gap
+        drawPath(Path().apply { moveTo(x, cy - arrowH / 2); lineTo(x - arrowW, cy); lineTo(x, cy + arrowH / 2); close() }, Color.White)
+    }
+    if (right) {
+        val x = cx + halfW + gap
+        drawPath(Path().apply { moveTo(x, cy - arrowH / 2); lineTo(x + arrowW, cy); lineTo(x, cy + arrowH / 2); close() }, Color.White)
+    }
+    val radius = 7.dp.toPx()
+    val center = Offset(cx, cy + halfH + gap + radius)
+    drawCircle(Palette.warn, radius, center)
+    val k = radius * 0.42f
+    val stroke = 1.6.dp.toPx()
+    drawLine(Color.White, Offset(center.x - k, center.y - k), Offset(center.x + k, center.y + k), stroke)
+    drawLine(Color.White, Offset(center.x - k, center.y + k), Offset(center.x + k, center.y - k), stroke)
 }
 
 /** Rounded pill button: translucent, turning white when focused. */

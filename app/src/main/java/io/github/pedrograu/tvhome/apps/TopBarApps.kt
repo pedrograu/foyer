@@ -2,12 +2,13 @@ package io.github.pedrograu.tvhome.apps
 
 /**
  * Which apps the top bar shows, as an ordered list of package names (pure, unit-tested).
- * Until the user changes it, the top bar shows the first [DEFAULT_COUNT] installed apps.
+ * The top bar has [MAX] places; free ones show a + to add an app. Until the user changes it,
+ * it shows the first [DEFAULT_COUNT] installed apps.
  */
 object TopBarApps {
 
     const val DEFAULT_COUNT = 6
-    const val MAX = 10
+    const val MAX = 6
 
     /** The packages to show: the saved choice minus uninstalled apps, or the default. */
     fun resolve(saved: List<String>?, installed: List<String>): List<String> =

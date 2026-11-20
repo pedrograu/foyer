@@ -63,9 +63,12 @@ adding one more source and one more row, without changing the rest.
   arrow key doesn't load an image per card. Changes cross-fade over 450 ms.
 - Moving onto the Apps row fades back to the plain background and colours.
 - **Top-bar apps** are the user's choice (`TopBarApps`, pure and unit-tested): an ordered
-  list of package names in SharedPreferences, edited by long-pressing an app (add, remove,
-  move left or right, at most 10). Until changed it shows the first 6 apps; uninstalled
-  apps drop out. After a change, focus returns to the same app, or its neighbour if removed.
+  list of package names in SharedPreferences. The bar has 6 places; free ones show a **+**
+  that opens a picker of the apps not yet in the bar. Until changed it shows the first 6
+  apps; uninstalled apps drop out. Holding OK on an app enters **edit mode** on its top-bar
+  icon (adding it first if needed): Left/Right move it, Down removes it, OK or Back finish.
+  There is deliberately no pop-up menu: the release of the long press would land on its first
+  entry. In edit mode an OK release only counts after an OK press made in edit mode.
 - The focused row scrolls to the top of the list, so rows replace each other under the hero
   instead of leaving part of the previous row showing.
 - Cards are 16:9. Continue Watching shows each show's art; Recently Added shows each new
@@ -126,7 +129,8 @@ The app asks only for the `INTERNET` permission.
 - **Opening a specific title in Plex**: Plex doesn't document its links. `PlexIntents` uses
   `plex://watch/video?uri=server://<machineId>/com.plexapp.plugins.library/library/metadata/<key>`,
   the form the Plex app (2026.22) itself handles, plus `&offset=<seconds>` to resume a
-  title in progress (Plex's own Continue Watching links use `offset`). The earlier
+  title in progress (Plex's own Continue Watching links use `offset`). Checked on a Google
+  TV: episodes and movies play directly and resume where they were left. The earlier
   `plex://server://…` form only opened Plex. Plex accepts any `plex://` link, so if the
   form changes, selecting a card just opens Plex. Not yet checked: what happens for a
   whole season (Recently Added can list seasons).

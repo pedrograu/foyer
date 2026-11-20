@@ -101,8 +101,8 @@ The pictures are rendered from the app's real code. Titles and artwork are sampl
 - **Plex over HTTPS only.** Your Plex token is only sent over encrypted connections. Plex
   provides them through `*.plex.direct` addresses. If your router blocks those ("DNS
   rebinding protection"), allow `plex.direct` in its settings.
-- **Choose your top-bar apps**: hold OK on an app in the Apps row to add it to the top bar
-  (up to 10), or on a top-bar icon to move or remove it.
+- **Choose your top-bar apps** (6 places): select a **+** to add an app. Hold OK on an app to
+  mark it, then Left/Right to move it, Down to remove it, OK when done.
 - **Signing out** ("Sign out of Plex" in the Menu) deletes the tokens, the saved rows and
   the cached images from the TV. To also revoke access on Plex's side, remove "TV Home" at
   plex.tv → Account → Authorized Devices.
