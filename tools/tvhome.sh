@@ -70,12 +70,20 @@ disabled()   { sh_ pm list packages -d "$1" | grep -x "package:$1" >/dev/null; }
 enabled()    { installed "$1" && ! disabled "$1"; }
 
 home_app() {
+  local holder=""
+  # Some Android 11 TVs have no `get-role-holders`; fall back to asking which app handles Home.
   if (( $(sdk) >= 29 )); then
-    sh_ cmd role get-role-holders --user 0 android.app.role.HOME | head -n 1
-  else
-    sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME \
-      | tail -n 1 | cut -d/ -f1
+    holder="$(sh_ cmd role get-role-holders --user 0 android.app.role.HOME 2>/dev/null | head -n 1 || true)"
+    [[ "$holder" == *nknown* || "$holder" == *rror* ]] && holder=""
   fi
+  if [[ -z "$holder" ]] && (( $(sdk) >= 29 )); then
+    holder="$(sh_ dumpsys role | grep -A3 'name=android.app.role.HOME' | sed -n 's/.*holders=//p' | head -n 1 || true)"
+  fi
+  if [[ -z "$holder" ]]; then
+    holder="$(sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME \
+      | tail -n 1 | cut -d/ -f1)"
+  fi
+  printf '%s\n' "$holder"
 }
 
 stock_launcher() {

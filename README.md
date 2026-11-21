@@ -4,10 +4,12 @@ A small, ad-free home screen for Android TV and Google TV, built around Plex.
 
 ![Moving through Continue Watching and Recently Added: the background art, details and screen colours change with each focused title, rows move up as you go down, and the Apps row clears the background](docs/images/home.gif)
 
-- **Your Plex library first**: Continue Watching and Recently Added as wide cards, with the
-  focused title's background art, logo, details and summary. The screen's colours follow the art.
-- **A tab per Plex library** (movies and TV): the whole library as posters, A–Z, with a letter
-  strip to jump. Choose which libraries appear in Menu → Libraries.
+- **Your Plex library first**: Continue Watching, Recently Added and Recently Released as wide
+  cards, with the focused title's background art, logo, details and summary. The screen's
+  colours follow the art.
+- **A tab per Plex library** (movies and TV): the same rows for that library, then the whole
+  library as posters, A–Z, with a letter strip to jump and filters for unwatched titles and
+  decades. Choose which libraries appear in Menu → Libraries.
 - **Show pages**: a show's seasons and episodes, with one button to resume or play the next
   episode.
 - **Search** your Plex library (🔍 in the top bar), and **hold OK on a title** to play it from the
@@ -98,8 +100,8 @@ Settings button or the remote's settings button.
 |---|---|
 | ![Sign-in screen showing a 4-character code to enter at plex.tv/link](docs/images/sign-in.png) | ![Signed-out home screen with a "Sign in to Plex" button above the Apps row](docs/images/signed-out.png) |
 | **Sign in** with a code at plex.tv/link: no password typed on the TV. | **Signed out**: apps still work; one button to connect Plex. |
-| ![A library tab: a row of recently added movies above an A–Z poster grid, with a letter strip on the right](docs/images/library.png) | ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) |
-| **A library tab**: newest first, then everything A–Z; jump with the letter strip. | **Server off**: rows, artwork and backgrounds come from the local cache. |
+| ![A library tab: the focused movie's title and background art above its Continue Watching and Recently Added rows](docs/images/library.png) | ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) |
+| **A library tab**: its own rows, then everything A–Z, with filters and a letter strip. | **Server off**: rows, artwork and backgrounds come from the local cache. |
 | ![A show page: the show's details, a "Resume S2 · E5" button, season pills and the season's episodes](docs/images/show.png) | |
 | **A show page**: resume with one button, or pick a season and an episode. | |
 

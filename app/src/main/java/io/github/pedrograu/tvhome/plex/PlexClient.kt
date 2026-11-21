@@ -82,6 +82,22 @@ class PlexServerApi(private val http: OkHttpClient, baseUri: String) {
 
     suspend fun recentlyAdded(): List<PlexItem> = items("/library/recentlyAdded")
 
+    /** One library's Continue Watching. */
+    suspend fun sectionContinueWatching(sectionKey: String): List<PlexItem> = items("/library/sections/$sectionKey/onDeck")
+
+    /** One library's newest additions. */
+    suspend fun sectionRecentlyAdded(sectionKey: String): List<PlexItem> = items("/library/sections/$sectionKey/recentlyAdded")
+
+    /**
+     * One library's titles by release date, newest first: movies, or episodes (by air date) for
+     * a TV library. A few more than a row holds, as several episodes of one show count once.
+     */
+    suspend fun sectionReleased(section: PlexSection): List<PlexItem> =
+        items(
+            "/library/sections/${section.key}/all", 0, 60,
+            mapOf("type" to if (section.type == "show") "4" else "1", "sort" to "originallyAvailableAt:desc"),
+        )
+
     suspend fun sections(): List<PlexSection> {
         val request = Request.Builder().url("$base/library/sections".toHttpUrl()).header("Accept", "application/json").get().build()
         return PlexParsing.sections(Http.fetch(http, request))
@@ -129,8 +145,9 @@ class PlexServerApi(private val http: OkHttpClient, baseUri: String) {
     /** One title's own details, e.g. a show's, to find its logo. */
     suspend fun metadata(ratingKey: String): PlexItem? = items("/library/metadata/$ratingKey").firstOrNull()
 
-    private suspend fun items(path: String, start: Int = 0, size: Int = 24): List<PlexItem> {
+    private suspend fun items(path: String, start: Int = 0, size: Int = 24, params: Map<String, String> = emptyMap()): List<PlexItem> {
         val url = "$base$path".toHttpUrl().newBuilder()
+            .apply { params.forEach { (name, value) -> addQueryParameter(name, value) } }
             .addQueryParameter("X-Plex-Container-Start", start.toString())
             .addQueryParameter("X-Plex-Container-Size", size.toString())
             .build()

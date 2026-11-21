@@ -33,6 +33,8 @@ data class RowItemEntity(
     val stillPath: String?,
     val sortTitle: String?,
     val addedAt: Long?,
+    val releasedAt: String?,
+    val showKey: String?,
     val watched: Boolean,
     val itemIndex: Int?,
     val seasonKey: String?,
@@ -56,6 +58,8 @@ data class RowItemEntity(
         stillPath = stillPath,
         sortTitle = sortTitle,
         addedAt = addedAt,
+        releasedAt = releasedAt,
+        showKey = showKey,
         watched = watched,
         index = itemIndex,
         seasonKey = seasonKey,
@@ -82,6 +86,8 @@ data class RowItemEntity(
             stillPath = item.stillPath,
             sortTitle = item.sortTitle,
             addedAt = item.addedAt,
+            releasedAt = item.releasedAt,
+            showKey = item.showKey,
             watched = item.watched,
             itemIndex = item.index,
             seasonKey = item.seasonKey,
@@ -102,8 +108,11 @@ interface RowDao {
     @Query("SELECT * FROM row_items WHERE row IN (:rows) ORDER BY row, position")
     fun observeRows(rows: List<String>): Flow<List<RowItemEntity>>
 
-    /** Every saved library (rows named by [Rows.library]). */
-    @Query("SELECT * FROM row_items WHERE row LIKE 'library:%' ORDER BY row, position")
+    /** Every saved library and its rows (named by [Rows.library] and [Rows.section]). */
+    @Query(
+        "SELECT * FROM row_items WHERE row LIKE 'library:%' OR row LIKE 'libdeck:%' OR row LIKE 'libadded:%' " +
+            "OR row LIKE 'libreleased:%' ORDER BY row, position",
+    )
     fun observeLibraries(): Flow<List<RowItemEntity>>
 
     @Query("DELETE FROM row_items WHERE row = :row")
@@ -123,7 +132,7 @@ interface RowDao {
     suspend fun clear()
 }
 
-@Database(entities = [RowItemEntity::class], version = 4, exportSchema = false)
+@Database(entities = [RowItemEntity::class], version = 5, exportSchema = false)
 abstract class PlexCacheDb : RoomDatabase() {
 
     abstract fun rows(): RowDao
@@ -145,6 +154,8 @@ abstract class PlexCacheDb : RoomDatabase() {
 object Rows {
     const val CONTINUE_WATCHING = "continue_watching"
     const val RECENTLY_ADDED = "recently_added"
+    /** Newest releases across every library, by release or air date. */
+    const val RECENTLY_RELEASED = "recently_released"
 
     /** A whole Plex library, for its tab. */
     fun library(sectionKey: String) = "library:$sectionKey"
@@ -157,4 +168,16 @@ object Rows {
 
     /** The library key of a [library] row name, or null for other rows. */
     fun libraryKey(row: String): String? = row.removePrefix("library:").takeIf { row.startsWith("library:") }
+
+    /** The rows above a library's A–Z grid. */
+    enum class SectionRow(val prefix: String) { CONTINUE_WATCHING("libdeck:"), RECENTLY_ADDED("libadded:"), RECENTLY_RELEASED("libreleased:") }
+
+    fun section(kind: SectionRow, sectionKey: String) = kind.prefix + sectionKey
+
+    /** Which library row a [section] row name is, and for which library; null for other rows. */
+    fun sectionRow(row: String): Pair<SectionRow, String>? =
+        SectionRow.entries.firstOrNull { row.startsWith(it.prefix) }?.let { it to row.removePrefix(it.prefix) }
+
+    /** Every row saved for a library, to forget them all when it is gone. */
+    fun allForSection(sectionKey: String): List<String> = listOf(library(sectionKey)) + SectionRow.entries.map { section(it, sectionKey) }
 }

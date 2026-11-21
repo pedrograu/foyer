@@ -1,8 +1,16 @@
-@file:OptIn(ExperimentalTvMaterial3Api::class)
+@file:OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class)
 
 package io.github.pedrograu.tvhome.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +25,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -25,6 +35,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -46,6 +59,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -69,8 +83,10 @@ import kotlinx.coroutines.launch
 private const val COLUMNS = 7
 
 /**
- * A library's tab: the newest titles as a row of wide cards, then the whole
- * library as an A–Z poster grid, with a letter strip on the right to jump. Holding Up or Down
+ * A library's tab, laid out like Home: the focused title's details (the hero), the library's
+ * Continue Watching, Recently Added and Recently Released as rows of wide cards, then the whole
+ * library as an A–Z poster grid, with a letter strip on the right to jump. Empty rows are left
+ * out. In the grid the hero folds away, so the posters get the screen. Holding Up or Down
  * shows the current letter in large type. Posters load only as they come into view, at a
  * small fixed size, so a big library stays light on memory.
  */
@@ -83,15 +99,25 @@ internal fun LibraryScreen(
     grid: LazyGridState,
     requester: (String) -> FocusRequester,
     onOpen: (Poster) -> Unit,
+    hero: Poster? = null,
+    accent: State<Color>? = null,
+    onFocusRow: (Poster) -> Unit = {},
+    onFocusGrid: () -> Unit = {},
+    filter: LibraryFilter = LibraryFilter(),
+    onFilter: (LibraryFilter) -> Unit = {},
     onLongPress: (Poster) -> Unit = {},
     onRetry: () -> Unit,
 ) {
-    val posters = content?.all.orEmpty()
-    val newest = content?.newest.orEmpty()
+    val library = content?.all.orEmpty()
+    val rowsShown = listOf(
+        "cw" to ("Continue Watching" to content?.continueWatching.orEmpty()),
+        "ra" to ("Recently Added" to content?.recentlyAdded.orEmpty()),
+        "rr" to ("Recently Released" to content?.recentlyReleased.orEmpty()),
+    ).filter { it.second.second.isNotEmpty() }
     val allTitle = if (section.type == "movie") "All movies" else "All shows"
     val tab = section.key
 
-    if (posters.isEmpty()) {
+    if (library.isEmpty()) {
         Spacer(Modifier.height(24.dp))
         when {
             loading -> Notice("Loading ${section.title}…")
@@ -101,11 +127,29 @@ internal fun LibraryScreen(
         return
     }
 
+    val decades = remember(library) { LibraryIndex.decades(library.map { it.item }) }
+    // A decade that is no longer in the library doesn't hide everything.
+    val shown = filter.copy(decade = filter.decade?.takeIf { it in decades })
+    val posters = remember(library, shown) { if (shown.active) library.filter { shown.matches(it.item) } else library }
     val items = remember(posters) { posters.map { it.item } }
     val present = remember(items) { LibraryIndex.lettersPresent(items) }
     val scope = rememberCoroutineScope()
-    val accent = remember { mutableStateOf(Palette.accent) }
-    val headers = if (newest.isNotEmpty()) 2 else 1
+    val cardAccent = accent ?: remember { mutableStateOf(Palette.accent) }
+    val headers = rowsShown.size + 1
+
+    // While focus is on the rows, the focused row scrolls to the top (as on Home) and the hero
+    // shows above it; in the grid, the platform's usual scrolling. Set straight from focus
+    // changes, so the scroll that the focus change starts already sees it.
+    val inRows = remember(tab) { mutableStateOf(true) }
+    val platformSpec = LocalBringIntoViewSpec.current
+    val titleSpace = with(LocalDensity.current) { ROW_TITLE_SPACE.toPx() }
+    val gridSpec = remember(platformSpec, titleSpace) {
+        val onTop = rowsOnTop(titleSpace)
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                (if (inRows.value) onTop else platformSpec).calculateScrollDistance(offset, size, containerSize)
+        }
+    }
 
     // Jumping to a letter: scroll there, then move focus onto that title once it is drawn.
     var jumpTo by remember(tab) { mutableStateOf<Int?>(null) }
@@ -125,8 +169,21 @@ internal fun LibraryScreen(
         }
     }
 
+    val heroShown = hero != null && rowsShown.isNotEmpty()
+    Column(Modifier.fillMaxSize()) {
+    AnimatedVisibility(
+        visible = heroShown,
+        enter = fadeIn() + expandVertically(),
+        exit = fadeOut() + shrinkVertically(),
+    ) {
+        Column {
+            HeroDetails(hero, Modifier.padding(horizontal = MARGIN).height(HERO_HEIGHT))
+            Spacer(Modifier.height(4.dp))
+        }
+    }
     Box(Modifier.fillMaxSize().padding(top = 16.dp)) {
         Row(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalBringIntoViewSpec provides gridSpec) {
             LazyVerticalGrid(
                 state = grid,
                 columns = GridCells.Fixed(COLUMNS),
@@ -142,38 +199,71 @@ internal fun LibraryScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (newest.isNotEmpty()) {
-                    item(key = "newest", span = { GridItemSpan(maxLineSpan) }) {
+                rowsShown.forEach { (key, row) ->
+                    val (title, cards) = row
+                    item(key = key, span = { GridItemSpan(maxLineSpan) }) {
                         // The row brings its own side margin, so it is drawn from the screen edge.
-                        Box(Modifier.extendStart(MARGIN)) {
-                            CardRow("Recently Added", newest, accent, onOpen, onFocus = {}, firstFocus = null,
-                                onLongPress = onLongPress, requester = requester)
+                        // Its own sideways scrolling is the platform's.
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides platformSpec) {
+                            Box(Modifier.extendStart(MARGIN)) {
+                                CardRow(title, cards, cardAccent, onOpen,
+                                    onFocus = {
+                                        inRows.value = true
+                                        onFocusRow(it)
+                                    },
+                                    firstFocus = null, onLongPress = onLongPress, requester = requester)
+                            }
                         }
                     }
                 }
                 item(key = "all", span = { GridItemSpan(maxLineSpan) }) {
-                    Text(allTitle, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Palette.soft,
-                        modifier = Modifier.padding(top = 6.dp))
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides platformSpec) {
+                        FilterBar(
+                            title = if (shown.active) "$allTitle · ${posters.size}" else allTitle,
+                            filter = shown, decades = decades, onFilter = onFilter,
+                            onFocus = {
+                                inRows.value = false
+                                onFocusGrid()
+                            },
+                        )
+                    }
+                }
+                if (posters.isEmpty()) {
+                    item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
+                        Text("No titles match these filters.", fontSize = 15.sp, color = Palette.muted,
+                            modifier = Modifier.padding(vertical = 24.dp))
+                    }
                 }
                 itemsIndexed(posters, key = { _, p -> "p" + p.item.ratingKey }) { index, poster ->
                     PosterCard(
                         poster, onOpen, onLongPress,
                         Modifier
                             .focusRequester(requester("poster:" + poster.item.ratingKey))
+                            .onFocusChanged {
+                                if (it.isFocused) {
+                                    inRows.value = false
+                                    onFocusGrid()
+                                }
+                            }
                             .let { if (index == jumpTo) it.focusRequester(jumpFocus) else it },
                     )
                 }
             }
-            LetterStrip(present) { letter ->
-                val i = LibraryIndex.indexOf(letter, items)
-                if (i >= 0) scope.launch {
-                    grid.scrollToItem(i + headers)
-                    jumpTo = i
+            }
+            // The letters only fit once the hero has folded away; their place is kept meanwhile,
+            // so the grid doesn't change width.
+            Box(Modifier.fillMaxHeight().width(36.dp)) {
+                if (!heroShown) LetterStrip(present) { letter ->
+                    val i = LibraryIndex.indexOf(letter, items)
+                    if (i >= 0) scope.launch {
+                        grid.scrollToItem(i + headers)
+                        jumpTo = i
+                    }
                 }
             }
         }
 
-        if (scrubbing) {
+        if (scrubbing && items.isNotEmpty()) {
             val first = (grid.firstVisibleItemIndex - headers).coerceIn(0, items.lastIndex)
             Text(
                 LibraryIndex.letter(items[first]),
@@ -184,6 +274,48 @@ internal fun LibraryScreen(
                     .padding(horizontal = 36.dp, vertical = 12.dp),
             )
         }
+    }
+    }
+}
+
+/**
+ * The grid's title and its filters: Unwatched (on or off) and one decade at a time. Selecting the
+ * selected decade again clears it. The buttons scroll sideways when a library spans many decades.
+ */
+@Composable
+private fun FilterBar(title: String, filter: LibraryFilter, decades: List<Int>, onFilter: (LibraryFilter) -> Unit, onFocus: () -> Unit) {
+    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Palette.soft, maxLines = 1)
+        Spacer(Modifier.width(20.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+            item("unwatched") {
+                FilterChip("Unwatched", filter.unwatched, onFocus) { onFilter(filter.copy(unwatched = !filter.unwatched)) }
+            }
+            if (decades.size > 1) items(decades, key = { "d$it" }) { decade ->
+                FilterChip("${decade}s", filter.decade == decade, onFocus) {
+                    onFilter(filter.copy(decade = if (filter.decade == decade) null else decade))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterChip(label: String, selected: Boolean, onFocus: () -> Unit, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.onFocusChanged { if (it.isFocused) onFocus() },
+        shape = ClickableSurfaceDefaults.shape(PILL_SHAPE),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) Palette.accent.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.08f),
+            contentColor = if (selected) Palette.background else Palette.soft,
+            focusedContainerColor = Color.White,
+            focusedContentColor = Palette.background,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+    ) {
+        Text(if (selected) "✓ $label" else label, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
     }
 }
 

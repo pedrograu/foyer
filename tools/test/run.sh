@@ -79,5 +79,13 @@ run install
 expect "release build preferred"                'grep -q "install .*release/app-release.apk" $FAKE_TV/log'
 unset TVHOME_APK_DIR
 
+echo "Android 11 TV without 'cmd role get-role-holders': Home is found another way"
+setup
+touch "$FAKE_TV/no_get_role"; echo 30 > "$FAKE_TV/sdk"
+run check
+expect "check works and shows the Home app"     'grep -q "Home app now:  com.google.android.apps.tv.launcherx" $FAKE_TV/out'
+run install "$FAKE_TV/app.apk"
+expect "original Home saved from resolver"      'grep -q "ORIGINAL_HOME=com.google.android.apps.tv.launcherx" $TVHOME_STATE_DIR/FAKE123.state'
+
 echo
 if (( FAILS )); then echo "$FAILS check(s) failed"; exit 1; else echo "All checks passed"; fi

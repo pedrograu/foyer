@@ -40,12 +40,14 @@ data class PlexItem(
     val logoPath: String? = null,
     /** An episode's own 16:9 still frame. */
     val stillPath: String? = null,
-    /** For episodes and seasons, the show's ratingKey (used to look up its logo; not cached). */
+    /** For episodes and seasons, the show's ratingKey (to open the show, and look up its logo). */
     val showKey: String? = null,
     /** The title used for A–Z order ("Office, The"), when it differs from [title]. */
     val sortTitle: String? = null,
     /** When it was added to the library, in seconds since 1970. */
     val addedAt: Long? = null,
+    /** When it was first released or aired, as "YYYY-MM-DD". */
+    val releasedAt: String? = null,
     /** Fully watched (a movie or episode played to the end; every episode of a season or show). */
     val watched: Boolean = false,
     /** A season's or episode's number (season 0 is "Specials"). */

@@ -42,6 +42,13 @@ import io.github.pedrograu.tvhome.plex.PlexItem
 import coil.memory.MemoryCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -83,7 +90,8 @@ class ScreenshotTest {
         // Warm the memory cache so every image is drawn in the first (and only) rendered frame,
         // including the ones inside lazy rows.
         val art = FakeArt(context)
-        val posters = ready().let { it.continueWatching + it.recentlyAdded } + library().content.values.flatMap { it.all + it.newest } +
+        val posters = ready().let { it.continueWatching + it.recentlyAdded + it.recentlyReleased } +
+            library().content.values.flatMap { it.all + it.continueWatching + it.recentlyAdded + it.recentlyReleased } +
             showPage().let { listOfNotNull(it.show) + it.episodes }
         posters.flatMap { listOf(it.cardUrl, it.backdropUrl, it.posterUrl) }.filterNotNull().forEach { url ->
             loader.memoryCache!![MemoryCache.Key(url)] = MemoryCache.Value(art.render(url))
@@ -98,6 +106,18 @@ class ScreenshotTest {
     @Test
     fun movies() = snap {
         HomeState(apps = apps, plex = ready(), tab = "1", library = library()).let { HomeScreen(it, noActions, clock = clock) }
+    }
+
+    /** The A–Z grid with a filter on (as when focus has moved into the grid and the hero folded away). */
+    @Test
+    fun moviesFiltered() = snap {
+        val lib = library()
+        Column {
+            Spacer(Modifier.height(80.dp))
+            LibraryScreen(lib.sections[0], lib.content["1"]!!.copy(continueWatching = emptyList(), recentlyAdded = emptyList(), recentlyReleased = emptyList()),
+                loading = false, error = null, grid = LazyGridState(), requester = { FocusRequester() }, onOpen = {},
+                filter = LibraryFilter(unwatched = true, decade = 2020), onRetry = {})
+        }
     }
 
     @Test
@@ -127,9 +147,10 @@ class ScreenshotTest {
                 CompositionLocalProvider(LocalInspectionMode provides false) {
                     MaterialTheme(colorScheme = darkColorScheme()) {
                         val focusManager = LocalFocusManager.current
-                        // Right, right, down to Recently Added, down to Apps (background fades out).
+                        // Right, right, down to Recently Added, down to Recently Released, down to Apps
+                        // (background fades out).
                         LaunchedEffect(Unit) {
-                            listOf(FocusDirection.Right, FocusDirection.Right, FocusDirection.Down, FocusDirection.Down)
+                            listOf(FocusDirection.Right, FocusDirection.Right, FocusDirection.Down, FocusDirection.Down, FocusDirection.Down)
                                 .forEach { direction ->
                                     delay(1_600)
                                     focusManager.moveFocus(direction)
@@ -141,7 +162,7 @@ class ScreenshotTest {
             }
         }
         // Animated PNG; docs/images/home.gif is made from it with ffmpeg (see docs/DESIGN.md).
-        paparazzi.gif(view, name = "hero", start = 0, end = 8_400, fps = 12)
+        paparazzi.gif(view, name = "hero", start = 0, end = 10_000, fps = 12)
     }
 
     private fun snap(content: @Composable () -> Unit) {
@@ -210,6 +231,15 @@ class ScreenshotTest {
             poster("17", "movie", "Northbound", "2025", year = 2025),
             poster("18", "movie", "Tin Roof", "2019", year = 2019),
         ),
+        recentlyReleased = listOf(
+            poster("21", "episode", "Harbor Lights", "S2 · E5  Undertow", minutes = 51),
+            poster("22", "movie", "Northbound", "2025", year = 2025),
+            poster("23", "episode", "Paper Moons", "S3 · E2  Tides", minutes = 40),
+            poster("24", "movie", "Glass City", "2024", year = 2024),
+            poster("25", "episode", "Low Tide", "S2 · E8  Slack Water", minutes = 47),
+            poster("26", "movie", "Lanterns", "2024", year = 2024),
+            poster("27", "movie", "Ember", "2023", year = 2023),
+        ),
         offlineNotice = if (offline) "Offline · showing saved rows" else null,
     )
 
@@ -231,7 +261,7 @@ class ScreenshotTest {
         )
     }
 
-    /** An invented movie library, A–Z, the newest few on top. */
+    /** An invented movie library: its rows on top, then A–Z. */
     private fun library(): LibraryState {
         val titles = listOf(
             "A Quiet Harbor", "After the Rain", "Amber Fields", "Atlas", "Blue Hour", "Borderlands", "Bright Water",
@@ -248,7 +278,14 @@ class ScreenshotTest {
         }
         return LibraryState(
             sections = listOf(PlexSection("1", "movie", "Movies"), PlexSection("2", "show", "TV Shows"), PlexSection("3", "show", "Anime")),
-            content = mapOf("1" to SectionContent(movies, movies.sortedByDescending { it.item.addedAt }.take(8))),
+            content = mapOf(
+                "1" to SectionContent(
+                    all = movies,
+                    continueWatching = movies.filter { it.item.progress != null },
+                    recentlyAdded = movies.sortedByDescending { it.item.addedAt }.take(8),
+                    recentlyReleased = movies.sortedByDescending { it.item.year }.take(8),
+                ),
+            ),
         )
     }
 

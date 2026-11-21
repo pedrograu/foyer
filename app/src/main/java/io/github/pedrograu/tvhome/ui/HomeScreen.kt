@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -151,7 +152,7 @@ private const val TAB_FOCUS_DELAY_MS = 250L
 
 /** Wait for the remote to pause before swapping the background (no image per card scrolled past). */
 private const val HERO_DELAY_MS = 250L
-private val HERO_HEIGHT = 228.dp
+internal val HERO_HEIGHT = 228.dp
 private val LOGO_HEIGHT = 96.dp
 
 /** Side margin of the screen. Rows scroll through it, so cards slide off the screen edge. */
@@ -167,28 +168,36 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
     val focusTarget = when {
         plex is PlexState.Ready && plex.continueWatching.isNotEmpty() -> "cw"
         plex is PlexState.Ready && plex.recentlyAdded.isNotEmpty() -> "ra"
+        plex is PlexState.Ready && plex.recentlyReleased.isNotEmpty() -> "rr"
         plex is PlexState.SignedOut || plex is PlexState.Error -> "notice"
         state.apps.isNotEmpty() -> "apps"
         else -> null
     }
 
-    // The focused card drives the hero; it only updates once focus has settled.
-    // Moving onto the Apps row fades back to the plain background.
-    var focused by remember { mutableStateOf<Poster?>(null) }
-    var onApps by remember { mutableStateOf(false) }
-    val firstPoster = (plex as? PlexState.Ready)?.let { it.continueWatching.firstOrNull() ?: it.recentlyAdded.firstOrNull() }
-    val hero by produceState(initialValue = firstPoster, focused, onApps) {
-        if (onApps) {
+    // The focused card drives the hero, on Home and on a library tab; it only updates once focus
+    // has settled. Moving onto the Apps row (or a library's A–Z grid) fades back to the plain
+    // background. Each tab starts from its own first title.
+    val section = state.library.sections.find { it.key == state.tab }
+    var focused by remember(state.tab) { mutableStateOf<Poster?>(null) }
+    var offRows by remember(state.tab) { mutableStateOf(false) }
+    val firstPoster = when {
+        plex !is PlexState.Ready -> null
+        section != null -> state.library.content[section.key]?.firstPoster
+        else -> plex.continueWatching.firstOrNull() ?: plex.recentlyAdded.firstOrNull() ?: plex.recentlyReleased.firstOrNull()
+    }
+    val settled by produceState<Poster?>(initialValue = null, focused) {
+        val target = focused
+        if (target == null) {
             value = null
             return@produceState
         }
-        val target = focused ?: return@produceState
         delay(HERO_DELAY_MS)
         value = target
     }
+    val hero = if (offRows) null else settled ?: firstPoster
     val focusPoster: (Poster) -> Unit = {
         focused = it
-        onApps = false
+        offRows = false
     }
 
     // Screen colours follow the hero's art, fading over 600 ms. They are read only while
@@ -198,8 +207,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
     val heroArt = when {
         showPage != null -> showPage.show?.backdropUrl
         state.search != null -> null
-        state.tab == null -> hero?.backdropUrl
-        else -> null
+        else -> hero?.backdropUrl
     }
     val artTheme by produceState<ArtColors.Theme?>(initialValue = null, heroArt) {
         value = heroArt?.let { loadArtTheme(context, it) }
@@ -303,8 +311,10 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
             runCatching { playFocus.requestFocus() }
         }
     }
-    // Each library tab keeps its scroll position, also while a show page is open over it.
+    // Each library tab keeps its scroll position, also while a show page is open over it,
+    // and its filters while moving between tabs.
     val gridStates = remember { mutableMapOf<String, LazyGridState>() }
+    val filters = remember { mutableStateMapOf<String, LibraryFilter>() }
 
     LaunchedEffect(focusTarget) {
         if (focusTarget != null) {
@@ -316,7 +326,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
     Box(Modifier.fillMaxSize().drawBehind { drawRect(background.value) }) {
         if (plex is PlexState.Ready && showPage != null) {
             Backdrop(showPage.show?.backdropUrl, background)
-        } else if (plex is PlexState.Ready && state.tab == null && state.search == null) {
+        } else if (plex is PlexState.Ready && state.search == null) {
             Backdrop(hero?.backdropUrl, background)
         }
 
@@ -325,7 +335,6 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
                 onAddApp = { picking = it }, onLibraries = { choosingLibraries = true }, onInputs = { choosingInput = true },
                 requester = requester,
                 modifier = Modifier.padding(horizontal = MARGIN))
-            val section = state.library.sections.find { it.key == state.tab }
             if (plex is PlexState.Ready && showPage != null) {
                 ShowScreen(showPage, accent, playFocus, actions.openPoster, actions.selectSeason, actions.retryShow,
                     onLongPress = openTitleMenu, requester = requester)
@@ -335,6 +344,8 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
                 val lib = state.library
                 val grid = gridStates.getOrPut(section.key) { LazyGridState() }
                 LibraryScreen(section, lib.content[section.key], section.key in lib.loading, lib.error, grid, requester, actions.openPoster,
+                    hero = hero, accent = accent, onFocusRow = focusPoster, onFocusGrid = { offRows = true },
+                    filter = filters[section.key] ?: LibraryFilter(), onFilter = { filters[section.key] = it },
                     onLongPress = openTitleMenu) {
                     actions.refreshLibrary(section.key)
                 }
@@ -373,6 +384,13 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
                                     onLongPress = openTitleMenu, requester = requester)
                             }()
                         }
+                        if (plex.recentlyReleased.isNotEmpty()) item("rr") {
+                            keepRowSpec {
+                                CardRow("Recently Released", plex.recentlyReleased, accent, actions.openPoster,
+                                    onFocus = focusPoster, firstFocus = if (focusTarget == "rr") firstItem else null,
+                                    onLongPress = openTitleMenu, requester = requester)
+                            }()
+                        }
                     }
                     PlexState.SignedOut -> item("plex-msg") {
                         Notice("Connect your Plex server to see what's on.", "Sign in to Plex", actions.signIn,
@@ -385,7 +403,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
                 }
                 item("apps") {
                     keepRowSpec {
-                        AppRow(state.apps, actions.openApp, onFocus = { onApps = true },
+                        AppRow(state.apps, actions.openApp, onFocus = { offRows = true },
                             firstFocus = if (focusTarget == "apps") firstItem else null,
                             onLongPress = startEditing, requester = requester)
                     }()
@@ -528,7 +546,7 @@ private fun TitleMenu(poster: Poster, actions: HomeActions, onDismiss: () -> Uni
 }
 
 /** Height of a row's title above its cards. */
-private val ROW_TITLE_SPACE = 30.dp
+internal val ROW_TITLE_SPACE = 30.dp
 
 /**
  * How the list of rows scrolls when a card gets focus: always so that the card's row sits at
@@ -536,7 +554,7 @@ private val ROW_TITLE_SPACE = 30.dp
  * Rows then replace each other under the hero, with no part of the previous row left showing.
  * It is the only scroll, so nothing can interrupt it.
  */
-private fun rowsOnTop(titleSpacePx: Float) = object : BringIntoViewSpec {
+internal fun rowsOnTop(titleSpacePx: Float) = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - titleSpacePx
 }
 
@@ -1069,7 +1087,8 @@ private fun MenuList(title: String?, entries: List<Pair<String, () -> Unit>>) {
         withFrameNanos { }
         runCatching { first.requestFocus() }
     }
-    // A menu opened by holding OK gets that key's release: ignore OK until it is pressed here.
+    // A menu opened by holding OK gets that key's repeats and its release: ignore OK until it
+    // is pressed afresh here (a repeat of the held key is not a new press).
     val okPressed = remember { BooleanArray(1) }
     Column(
         Modifier
@@ -1077,7 +1096,7 @@ private fun MenuList(title: String?, entries: List<Pair<String, () -> Unit>>) {
                 val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
                 when {
                     !ok -> false
-                    e.type == KeyEventType.KeyDown -> { okPressed[0] = true; false }
+                    e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 -> { okPressed[0] = true; false }
                     else -> !okPressed[0]
                 }
             }

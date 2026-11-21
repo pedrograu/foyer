@@ -47,6 +47,23 @@ class PlexParsingTest {
     }
 
     @Test
+    fun releaseDates() {
+        val json = """
+            {"MediaContainer":{"Metadata":[
+              {"ratingKey":"10","type":"episode","title":"Pilot","grandparentRatingKey":"1","originallyAvailableAt":"2026-11-14"},
+              {"ratingKey":"11","type":"movie","title":"Film","originallyAvailableAt":"2024-03-01T00:00:00Z"},
+              {"ratingKey":"12","type":"movie","title":"Undated"}
+            ]}}
+        """.trimIndent()
+
+        val items = PlexParsing.items(json)
+        assertEquals("2026-11-14", items[0].releasedAt)
+        assertEquals("1", items[0].showKey)
+        assertEquals("2024-03-01", items[1].releasedAt)
+        assertNull(items[2].releasedAt)
+    }
+
+    @Test
     fun episodesShowTheShowPosterAndEpisodeLabel() {
         val json = """
             {"MediaContainer":{"Metadata":[

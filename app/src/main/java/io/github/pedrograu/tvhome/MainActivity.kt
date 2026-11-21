@@ -87,6 +87,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // The Home button on the remote arrives here (launchMode singleTask) when TV Home is already running.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME) && viewModel.state.value.signIn == null) viewModel.goHome()
+    }
+
     override fun onResume() {
         super.onResume()
         viewModel.onResume()

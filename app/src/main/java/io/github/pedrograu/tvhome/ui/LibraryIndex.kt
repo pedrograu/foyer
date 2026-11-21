@@ -5,8 +5,23 @@ import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
 
+/**
+ * What a library's grid shows: every title, or only the unwatched ones, or one decade, or both.
+ * A show counts as watched once every episode is.
+ */
+data class LibraryFilter(val unwatched: Boolean = false, val decade: Int? = null) {
+    val active: Boolean get() = unwatched || decade != null
+
+    fun matches(item: PlexItem): Boolean =
+        (!unwatched || !item.watched) && (decade == null || item.year?.let { it / 10 * 10 } == decade)
+}
+
 /** A–Z helpers for the Movies and TV Shows tabs (pure, unit-tested). */
 object LibraryIndex {
+
+    /** The decades the library has titles from, newest first (2020, 2010, …). */
+    fun decades(items: List<PlexItem>): List<Int> =
+        items.mapNotNullTo(HashSet()) { it.year?.let { y -> y / 10 * 10 } }.sortedDescending()
 
     /** "#" first (titles starting with a digit or symbol), then A–Z. */
     val LETTERS: List<String> = listOf("#") + ('A'..'Z').map { it.toString() }
@@ -44,6 +59,17 @@ object LibraryIndex {
 
     /** The letters that have at least one title, for dimming the empty ones. */
     fun lettersPresent(items: List<PlexItem>): Set<String> = items.mapTo(HashSet()) { letter(it) }
+
+    /**
+     * The newest releases first, by release or air date ("YYYY-MM-DD", which sorts as text),
+     * leaving out titles dated after [today] and titles without a date. Episodes of one show
+     * count once (its newest), so a whole season out on one day doesn't fill the row.
+     */
+    fun released(items: List<PlexItem>, today: String, count: Int = 20): List<PlexItem> =
+        items.filter { it.releasedAt != null && it.releasedAt <= today }
+            .sortedByDescending { it.releasedAt }
+            .distinctBy { it.showKey ?: it.ratingKey }
+            .take(count)
 
     /** The newest titles first. */
     fun newest(items: List<PlexItem>, count: Int = 20): List<PlexItem> =

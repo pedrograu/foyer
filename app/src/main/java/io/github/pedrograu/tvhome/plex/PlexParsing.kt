@@ -106,6 +106,7 @@ object PlexParsing {
             logoPath = logo,
             sortTitle = o.optStringOrNull("titleSort"),
             addedAt = o.optLong("addedAt", 0).takeIf { it > 0 },
+            releasedAt = o.optStringOrNull("originallyAvailableAt")?.take(10),
             summary = o.optStringOrNull("summary"),
             year = year,
             contentRating = o.optStringOrNull("contentRating"),
