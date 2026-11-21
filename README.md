@@ -19,18 +19,15 @@ A small, ad-free home screen for Android TV and Google TV, built around Plex.
 - **Nothing else**: no ads, no Google recommendations, no tracking. It only talks to `plex.tv`
   (to sign in) and to your own Plex server.
 
-Status: **v0.2**, tested on one Google TV.
+Status: **v0.2**, tested on Google TV and Android TV.
 
 ## Requirements
 
 - An **Android TV or Google TV** with Android 8.0 or newer. TVs and streaming boxes both work.
 - A **Plex Media Server**, and the Plex app on the TV to play titles.
-- A computer on the same network as the TV, for the one-time setup, with:
-  - **adb** (Android platform-tools, a small download) to talk to the TV;
-  - **JDK 17–21** and the **Android SDK** (platform 35, about 1–2 GB) to build the app.
-
-  With the one-prompt install, the agent checks for these and offers to install whatever is
-  missing.
+- A computer on the same network as the TV, for the one-time setup, with **adb** (Android
+  platform-tools) and the tools to build the app (see [Development](#development)). With the
+  one-prompt install, the agent checks for these and offers to install whatever is missing.
 
 ## Install with one prompt
 
@@ -117,25 +114,16 @@ The pictures are rendered from the app's real code. Titles and artwork are sampl
 - **Signing out** ("Sign out of Plex" in the Menu) deletes the tokens, the saved rows and
   the cached images from the TV. To also revoke access on Plex's side, remove "TV Home" at
   plex.tv → Account → Authorized Devices.
-- **Light on memory**: rows are saved in a small database and images are pre-downloaded and kept
-  small, so it stays quick on 1–2 GB devices. Details in [docs/DESIGN.md](docs/DESIGN.md).
+- **Light on memory**: made to stay quick on 1–2 GB devices ([how](docs/DESIGN.md)).
 
 ## Development
 
-Requirements: JDK 17–21 and the Android SDK, platform 35.
+Needs JDK 17–21 and the Android SDK (platform 35, about 1–2 GB).
 
 ```bash
 ./gradlew testDebugUnitTest assembleRelease  # app tests + APK in app/build/outputs/apk/release/
 tools/test/run.sh                            # tests tools/tvhome.sh against a simulated TV
 ```
 
-Screenshots and the animation come from `ScreenshotTest`
-([Paparazzi](https://github.com/cashapp/paparazzi)). Record one at a time, then convert the
-animation:
-
-```bash
-./gradlew recordPaparazziDebug --tests '*ScreenshotTest.heroTransitions'
-ffmpeg -i app/src/test/snapshots/videos/*heroTransitions_hero.png \
-  -vf "fps=12,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
-  -loop 0 docs/images/home.gif
-```
+Architecture and security: [docs/DESIGN.md](docs/DESIGN.md). The README pictures are rendered
+from the app's code; to refresh them, follow [update-screenshots](.claude/skills/update-screenshots/SKILL.md).

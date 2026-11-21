@@ -161,7 +161,7 @@ class ScreenshotTest {
                 }
             }
         }
-        // Animated PNG; docs/images/home.gif is made from it with ffmpeg (see docs/DESIGN.md).
+        // Animated PNG; docs/images/home.gif is made from it with ffmpeg (see the update-screenshots skill).
         paparazzi.gif(view, name = "hero", start = 0, end = 10_000, fps = 12)
     }
 
