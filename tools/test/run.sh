@@ -74,5 +74,24 @@ expect "only the launcher is disabled"         '[[ $(grep -c ^disable $FAKE_TV/l
 run rollback --yes
 expect "stock Home restored"                   '[[ $(cat $FAKE_TV/home) == com.google.android.tvlauncher ]] && [[ ! -s $FAKE_TV/disabled ]]'
 
+echo "Default APK: the optimized build when there is one, else the debug build"
+setup
+export FOYER_APK_DIR="$FAKE_TV/apk"; mkdir -p "$FOYER_APK_DIR/debug" "$FOYER_APK_DIR/release"
+touch "$FOYER_APK_DIR/debug/app-debug.apk"
+run install
+expect "debug build used when it is the only one" 'grep -q "install .*debug/app-debug.apk" $FAKE_TV/log'
+touch "$FOYER_APK_DIR/release/app-release.apk"
+run install
+expect "release build preferred"                'grep -q "install .*release/app-release.apk" $FAKE_TV/log'
+unset FOYER_APK_DIR
+
+echo "Android 11 TV without 'cmd role get-role-holders': Home is found another way"
+setup
+touch "$FAKE_TV/no_get_role"; echo 30 > "$FAKE_TV/sdk"
+run check
+expect "check works and shows the Home app"     'grep -q "Home app now:  com.google.android.apps.tv.launcherx" $FAKE_TV/out'
+run install "$FAKE_TV/app.apk"
+expect "original Home saved from resolver"      'grep -q "ORIGINAL_HOME=com.google.android.apps.tv.launcherx" $FOYER_STATE_DIR/FAKE123.state'
+
 echo
 if (( FAILS )); then echo "$FAILS check(s) failed"; exit 1; else echo "All checks passed"; fi

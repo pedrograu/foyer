@@ -2,26 +2,32 @@
 
 A small, ad-free home screen for Android TV and Google TV, built around Plex.
 
-![Moving through Continue Watching and Recently Added: the background art and details cross-fade to each focused title, and fade out on the Apps row](docs/images/home.gif)
+![Moving through Continue Watching and Recently Added: the background art, details and screen colours change with each focused title, rows move up as you go down, and the Apps row clears the background](docs/images/home.gif)
 
-- **Your Plex library first**: Continue Watching and Recently Added, with the focused title's
-  background art, details and summary.
-- **Your apps** in one row, with Plex first.
+- **Your Plex library first**: Continue Watching, Recently Added and Recently Released as wide
+  cards, with the focused title's background art, logo, details and summary. The screen's
+  colours follow the art.
+- **A tab per Plex library** (movies and TV): the same rows for that library, then the whole
+  library as posters, A–Z, with a letter strip to jump and filters for unwatched titles and
+  decades. Choose which libraries appear in Menu → Libraries.
+- **Show pages**: a show's seasons and episodes, with one button to resume or play the next
+  episode.
+- **Search** your Plex library (🔍 in the top bar), and **hold OK on a title** to play it from the
+  beginning, mark it watched or unwatched, or go to its show.
+- **TV inputs**: on TVs with HDMI inputs, switch to them from the menu (☰ → Inputs).
+- **Your apps**: your favourites as icons in the top bar, and all of them in a row.
 - **Nothing else**: no ads, no Google recommendations, no tracking. It only talks to `plex.tv`
   (to sign in) and to your own Plex server.
 
-Status: **v0.2**, not yet tested on real hardware.
+Status: **v0.2**, tested on Google TV and Android TV.
 
 ## Requirements
 
 - An **Android TV or Google TV** with Android 8.0 or newer. TVs and streaming boxes both work.
 - A **Plex Media Server**, and the Plex app on the TV to play titles.
-- A computer on the same network as the TV, for the one-time setup, with:
-  - **adb** (Android platform-tools, a small download) to talk to the TV;
-  - **JDK 17–21** and the **Android SDK** (platform 35, about 1–2 GB) to build the app.
-
-  With the one-prompt install, the agent checks for these and offers to install whatever is
-  missing.
+- A computer on the same network as the TV, for the one-time setup, with **adb** (Android
+  platform-tools) and the tools to build the app (see [Development](#development)). With the
+  one-prompt install, the agent checks for these and offers to install whatever is missing.
 
 ## Install with one prompt
 
@@ -91,8 +97,10 @@ Settings button or the remote's settings button.
 |---|---|
 | ![Sign-in screen showing a 4-character code to enter at plex.tv/link](docs/images/sign-in.png) | ![Signed-out home screen with a "Sign in to Plex" button above the Apps row](docs/images/signed-out.png) |
 | **Sign in** with a code at plex.tv/link: no password typed on the TV. | **Signed out**: apps still work; one button to connect Plex. |
-| ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) | |
-| **Server off**: rows, posters and backgrounds come from the local cache. | |
+| ![A library tab: the focused movie's title and background art above its Continue Watching and Recently Added rows](docs/images/library.png) | ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) |
+| **A library tab**: its own rows, then everything A–Z, with filters and a letter strip. | **Server off**: rows, artwork and backgrounds come from the local cache. |
+| ![A show page: the show's details, a "Resume S2 · E5" button, season pills and the season's episodes](docs/images/show.png) | |
+| **A show page**: resume with one button, or pick a season and an episode. | |
 
 The pictures are rendered from the app's real code. Titles and artwork are sample data.
 
@@ -101,28 +109,21 @@ The pictures are rendered from the app's real code. Titles and artwork are sampl
 - **Plex over HTTPS only.** Your Plex token is only sent over encrypted connections. Plex
   provides them through `*.plex.direct` addresses. If your router blocks those ("DNS
   rebinding protection"), allow `plex.direct` in its settings.
-- **Signing out** ("Sign out of Plex" on the home screen) deletes the tokens, the saved rows and
+- **Choose your top-bar apps** (6 places): select a **+** to add an app. Hold OK on an app to
+  mark it, then Left/Right to move it, Down to remove it, OK when done.
+- **Signing out** ("Sign out of Plex" in the Menu) deletes the tokens, the saved rows and
   the cached images from the TV. To also revoke access on Plex's side, remove "Foyer" at
   plex.tv → Account → Authorized Devices.
-- **Light on memory**: rows are saved in a small database and images are pre-downloaded and kept
-  small, so it stays quick on 1–2 GB devices. Details in [docs/DESIGN.md](docs/DESIGN.md).
+- **Light on memory**: made to stay quick on 1–2 GB devices ([how](docs/DESIGN.md)).
 
 ## Development
 
-Requirements: JDK 17–21 and the Android SDK, platform 35.
+Needs JDK 17–21 and the Android SDK (platform 35, about 1–2 GB).
 
 ```bash
-./gradlew testDebugUnitTest assembleDebug    # app tests + APK in app/build/outputs/apk/debug/
+./gradlew testDebugUnitTest assembleRelease  # app tests + APK in app/build/outputs/apk/release/
 tools/test/run.sh                            # tests tools/foyer.sh against a simulated TV
 ```
 
-Screenshots and the animation come from `ScreenshotTest`
-([Paparazzi](https://github.com/cashapp/paparazzi)). Record one at a time, then convert the
-animation:
-
-```bash
-./gradlew recordPaparazziDebug --tests '*ScreenshotTest.heroTransitions'
-ffmpeg -i app/src/test/snapshots/videos/*heroTransitions_hero.png \
-  -vf "fps=12,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
-  -loop 0 docs/images/home.gif
-```
+Architecture and security: [docs/DESIGN.md](docs/DESIGN.md). The README pictures are rendered
+from the app's code; to refresh them, follow [update-screenshots](.claude/skills/update-screenshots/SKILL.md).

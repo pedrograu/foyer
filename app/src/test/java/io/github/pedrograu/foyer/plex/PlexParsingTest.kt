@@ -47,6 +47,23 @@ class PlexParsingTest {
     }
 
     @Test
+    fun releaseDates() {
+        val json = """
+            {"MediaContainer":{"Metadata":[
+              {"ratingKey":"10","type":"episode","title":"Pilot","grandparentRatingKey":"1","originallyAvailableAt":"2026-11-14"},
+              {"ratingKey":"11","type":"movie","title":"Film","originallyAvailableAt":"2024-03-01T00:00:00Z"},
+              {"ratingKey":"12","type":"movie","title":"Undated"}
+            ]}}
+        """.trimIndent()
+
+        val items = PlexParsing.items(json)
+        assertEquals("2026-11-14", items[0].releasedAt)
+        assertEquals("1", items[0].showKey)
+        assertEquals("2024-03-01", items[1].releasedAt)
+        assertNull(items[2].releasedAt)
+    }
+
+    @Test
     fun episodesShowTheShowPosterAndEpisodeLabel() {
         val json = """
             {"MediaContainer":{"Metadata":[
@@ -93,14 +110,126 @@ class PlexParsingTest {
     }
 
     @Test
+    fun logosAndEpisodeStills() {
+        val json = """
+            {"MediaContainer":{"Metadata":[
+              {"ratingKey":"30","type":"movie","title":"Film",
+               "Image":[{"type":"coverPoster","url":"/p"},{"type":"clearLogo","url":"/library/metadata/30/clearLogo/5"}]},
+              {"ratingKey":"31","type":"episode","title":"Ep","grandparentTitle":"Show","grandparentRatingKey":"7",
+               "thumb":"/library/metadata/31/thumb/9","grandparentThumb":"/show-poster"},
+              {"ratingKey":"32","type":"movie","title":"No logo"}
+            ]}}
+        """.trimIndent()
+
+        val items = PlexParsing.items(json)
+        assertEquals("/library/metadata/30/clearLogo/5", items[0].logoPath)
+        // Episodes don't carry their show's logo; the show's key is kept to look it up.
+        assertNull(items[1].logoPath)
+        assertEquals("7", items[1].showKey)
+        assertEquals("/library/metadata/31/thumb/9", items[1].stillPath)
+        assertEquals("/show-poster", items[1].posterPath)
+        assertNull(items[2].logoPath)
+        assertNull(items[2].stillPath)
+    }
+
+    @Test
+    fun logoUrlsKeepTransparency() {
+        val url = PlexImages.logo("https://h:32400", "/library/metadata/30/clearLogo/5")!!
+        assertTrue(url.contains("format=png"))
+        assertTrue(!url.contains("minSize"))
+    }
+
+    @Test
     fun imageUrlsAreResizedAndTokenFree() {
         val url = PlexImages.backdrop("https://1-2-3-4.abc.plex.direct:32400/", "/library/metadata/1/art/2")!!
         assertTrue(url.startsWith("https://1-2-3-4.abc.plex.direct:32400/photo/:/transcode?"))
-        assertTrue(url.contains("width=960") && url.contains("height=540"))
+        assertTrue(url.contains("width=1920") && url.contains("height=1080"))
         assertTrue(url.contains("url=%2Flibrary%2Fmetadata%2F1%2Fart%2F2"))
         assertTrue(!url.contains("Token", ignoreCase = true))
-        assertNull(PlexImages.poster(null, "/x"))
-        assertNull(PlexImages.poster("https://h", null))
+        assertNull(PlexImages.card(null, "/x"))
+        assertNull(PlexImages.card("https://h", null))
+    }
+
+    @Test
+    fun resumePointInSeconds() {
+        val item = PlexItem(ratingKey = "1", type = "movie", title = "Film", subtitle = null, posterPath = null,
+            durationMs = 6_000_000L, progress = 0.25f)
+        assertEquals(1500L, PlexIntents.resumeSeconds(item))
+        assertNull(PlexIntents.resumeSeconds(item.copy(progress = null)))
+        assertNull(PlexIntents.resumeSeconds(item.copy(durationMs = null)))
+    }
+
+    @Test
+    fun keepsOnlyMovieAndShowLibraries() {
+        val json = """
+            {"MediaContainer":{"Directory":[
+              {"key":"1","type":"movie","title":"Películas"},
+              {"key":"2","type":"show","title":"Series"},
+              {"key":"3","type":"artist","title":"Music"}
+            ]}}
+        """.trimIndent()
+        assertEquals(
+            listOf(PlexSection("1", "movie", "Películas"), PlexSection("2", "show", "Series")),
+            PlexParsing.sections(json),
+        )
+    }
+
+    @Test
+    fun savedLibraryListReadsBack() {
+        val sections = listOf(PlexSection("1", "movie", "Películas"), PlexSection("7", "show", "Anime"))
+        assertEquals(sections, PlexParsing.sections(PlexParsing.encodeSections(sections)))
+    }
+
+    @Test
+    fun readsSortTitleAndAddedAt() {
+        val json = """{"MediaContainer":{"Metadata":[{"ratingKey":"5","type":"show","title":"The Office","titleSort":"Office, The","addedAt":1700000000}]}}"""
+        val item = PlexParsing.items(json).single()
+        assertEquals("Office, The", item.sortTitle)
+        assertEquals(1_700_000_000L, item.addedAt)
+    }
+
+    @Test
+    fun watchedSeasonsAndEpisodes() {
+        val json = """
+            {"MediaContainer":{"Metadata":[
+              {"ratingKey":"1","type":"season","title":"Season 1","index":1,"leafCount":10,"viewedLeafCount":10},
+              {"ratingKey":"2","type":"season","title":"Season 2","index":2,"leafCount":10,"viewedLeafCount":3},
+              {"ratingKey":"3","type":"episode","title":"Ep","index":5,"parentIndex":2,"parentRatingKey":"2","viewCount":1},
+              {"ratingKey":"4","type":"episode","title":"Ep","index":6,"parentIndex":2,"parentRatingKey":"2"}
+            ]}}
+        """.trimIndent()
+        val items = PlexParsing.items(json)
+        assertEquals(listOf(true, false, true, false), items.map { it.watched })
+        assertEquals(listOf(1, 2, 5, 6), items.map { it.index })
+        assertEquals("2", items[2].seasonKey)
+    }
+
+    @Test
+    fun nextEpisodeOfAShow() {
+        val json = """
+            {"MediaContainer":{"Metadata":[{"ratingKey":"7","type":"show","title":"Show",
+              "OnDeck":{"Metadata":[{"ratingKey":"70","type":"episode","title":"Next","grandparentTitle":"Show",
+                "parentIndex":2,"index":5,"parentRatingKey":"72","duration":1000,"viewOffset":400}]}}]}}
+        """.trimIndent()
+        val next = PlexParsing.onDeck(json)!!
+        assertEquals("70", next.ratingKey)
+        assertEquals("72", next.seasonKey)
+        assertEquals(0.4f, next.progress!!, 0.001f)
+        assertNull(PlexParsing.onDeck("""{"MediaContainer":{"Metadata":[{"ratingKey":"7","type":"show","title":"Show"}]}}"""))
+    }
+
+    @Test
+    fun searchKeepsMoviesAndShowsOnly() {
+        val json = """
+            {"MediaContainer":{"Hub":[
+              {"type":"movie","Metadata":[{"ratingKey":"1","type":"movie","title":"Film"}]},
+              {"type":"actor","Metadata":[{"ratingKey":"9","type":"person","title":"Someone"}]},
+              {"type":"show","Metadata":[{"ratingKey":"2","type":"show","title":"Show"},{"ratingKey":"1","type":"movie","title":"Film"}]},
+              {"type":"episode"}
+            ]}}
+        """.trimIndent()
+        assertEquals(listOf("1", "2"), PlexParsing.searchResults(json).map { it.ratingKey })
+        assertTrue(PlexParsing.searchResults("""{"MediaContainer":{}}""").isEmpty())
     }
 
     @Test

@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -28,6 +30,10 @@ import coil.request.SuccessResult
 import com.android.resources.Density
 import com.android.resources.ScreenOrientation
 import io.github.pedrograu.foyer.HomeState
+import io.github.pedrograu.foyer.LibraryState
+import io.github.pedrograu.foyer.SectionContent
+import io.github.pedrograu.foyer.ShowPage
+import io.github.pedrograu.foyer.plex.PlexSection
 import io.github.pedrograu.foyer.PlexState
 import io.github.pedrograu.foyer.Poster
 import io.github.pedrograu.foyer.SignInState
@@ -36,6 +42,13 @@ import io.github.pedrograu.foyer.plex.PlexItem
 import coil.memory.MemoryCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -77,20 +90,44 @@ class ScreenshotTest {
         // Warm the memory cache so every image is drawn in the first (and only) rendered frame,
         // including the ones inside lazy rows.
         val art = FakeArt(context)
-        val posters = ready().let { it.continueWatching + it.recentlyAdded }
-        posters.flatMap { listOf(it.imageUrl, it.backdropUrl) }.filterNotNull().forEach { url ->
+        val posters = ready().let { it.continueWatching + it.recentlyAdded + it.recentlyReleased } +
+            library().content.values.flatMap { it.all + it.continueWatching + it.recentlyAdded + it.recentlyReleased } +
+            showPage().let { listOfNotNull(it.show) + it.episodes }
+        posters.flatMap { listOf(it.cardUrl, it.backdropUrl, it.posterUrl) }.filterNotNull().forEach { url ->
             loader.memoryCache!![MemoryCache.Key(url)] = MemoryCache.Value(art.render(url))
         }
     }
 
     @Test
     fun home() = snap {
-        HomeScreen(HomeState(apps = apps, plex = ready()), noActions, clock = clock)
+        HomeScreen(HomeState(apps = apps, plex = ready(), library = library()), noActions, clock = clock)
+    }
+
+    @Test
+    fun movies() = snap {
+        HomeState(apps = apps, plex = ready(), tab = "1", library = library()).let { HomeScreen(it, noActions, clock = clock) }
+    }
+
+    /** The A–Z grid with a filter on (as when focus has moved into the grid and the hero folded away). */
+    @Test
+    fun moviesFiltered() = snap {
+        val lib = library()
+        Column {
+            Spacer(Modifier.height(80.dp))
+            LibraryScreen(lib.sections[0], lib.content["1"]!!.copy(continueWatching = emptyList(), recentlyAdded = emptyList(), recentlyReleased = emptyList()),
+                loading = false, error = null, grid = LazyGridState(), requester = { FocusRequester() }, onOpen = {},
+                filter = LibraryFilter(unwatched = true, decade = 2020), onRetry = {})
+        }
+    }
+
+    @Test
+    fun show() = snap {
+        HomeScreen(HomeState(apps = apps, plex = ready(), tab = "2", library = library(), showPage = showPage()), noActions, clock = clock)
     }
 
     @Test
     fun homeOffline() = snap {
-        HomeScreen(HomeState(apps = apps, plex = ready(offline = true)), noActions, clock = clock)
+        HomeScreen(HomeState(apps = apps, plex = ready(offline = true), library = library()), noActions, clock = clock)
     }
 
     @Test
@@ -110,21 +147,22 @@ class ScreenshotTest {
                 CompositionLocalProvider(LocalInspectionMode provides false) {
                     MaterialTheme(colorScheme = darkColorScheme()) {
                         val focusManager = LocalFocusManager.current
-                        // Right, right, down to Recently Added, down to Apps (background fades out).
+                        // Right, right, down to Recently Added, down to Recently Released, down to Apps
+                        // (background fades out).
                         LaunchedEffect(Unit) {
-                            listOf(FocusDirection.Right, FocusDirection.Right, FocusDirection.Down, FocusDirection.Down)
+                            listOf(FocusDirection.Right, FocusDirection.Right, FocusDirection.Down, FocusDirection.Down, FocusDirection.Down)
                                 .forEach { direction ->
                                     delay(1_600)
                                     focusManager.moveFocus(direction)
                                 }
                         }
-                        HomeScreen(HomeState(apps = apps, plex = ready()), noActions, clock = clock)
+                        HomeScreen(HomeState(apps = apps, plex = ready(), library = library()), noActions, clock = clock)
                     }
                 }
             }
         }
-        // Animated PNG; docs/images/home.gif is made from it with ffmpeg (see docs/DESIGN.md).
-        paparazzi.gif(view, name = "hero", start = 0, end = 8_400, fps = 12)
+        // Animated PNG; docs/images/home.gif is made from it with ffmpeg (see the update-screenshots skill).
+        paparazzi.gif(view, name = "hero", start = 0, end = 10_000, fps = 12)
     }
 
     private fun snap(content: @Composable () -> Unit) {
@@ -140,12 +178,33 @@ class ScreenshotTest {
         paparazzi.snapshot(view, offsetMillis = 1_000)
     }
 
+    private val SHOW_SUMMARY = "Two strangers share a remote lighthouse through one long winter, and the logbook left by the keepers before them."
+
     private val clock = Calendar.getInstance().apply { set(2026, Calendar.NOVEMBER, 20, 20, 45, 0) }.time
 
     private val noActions = HomeActions({}, {}, {}, {}, {}, {})
 
-    private val apps = listOf("Plex", "Netflix", "YouTube", "Disney+", "Prime Video", "VLC", "Spotify")
-        .map { AppEntry(packageName = "app.$it", activityName = "Main", label = it, banner = null, icon = null) }
+    private val apps by lazy { appsList() }
+
+    private fun appsList() = listOf("Plex", "Netflix", "YouTube", "Disney+", "Prime Video", "VLC", "Spotify")
+        .mapIndexed { i, name -> AppEntry(packageName = "app.$name", activityName = "Main", label = name, banner = null, icon = fakeIcon(i, name)) }
+
+    /** A plain coloured square with the app's initial: invented, not any real app's icon. */
+    private fun fakeIcon(index: Int, name: String): ImageBitmap {
+        val colors = intArrayOf(0xFF2B4A6F.toInt(), 0xFF6B2F3A.toInt(), 0xFF3D5A40.toInt(), 0xFF4A3F6B.toInt(),
+            0xFF2F5E5E.toInt(), 0xFF6A4A33.toInt(), 0xFF5C3D5E.toInt())
+        val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(colors[index % colors.size])
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            textSize = 52f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        c.drawText(name.take(1), 48f, 66f, paint)
+        return bmp.asImageBitmap()
+    }
 
     private fun ready(offline: Boolean = false) = PlexState.Ready(
         serverName = "Home NAS",
@@ -172,8 +231,63 @@ class ScreenshotTest {
             poster("17", "movie", "Northbound", "2025", year = 2025),
             poster("18", "movie", "Tin Roof", "2019", year = 2019),
         ),
+        recentlyReleased = listOf(
+            poster("21", "episode", "Harbor Lights", "S2 · E5  Undertow", minutes = 51),
+            poster("22", "movie", "Northbound", "2025", year = 2025),
+            poster("23", "episode", "Paper Moons", "S3 · E2  Tides", minutes = 40),
+            poster("24", "movie", "Glass City", "2024", year = 2024),
+            poster("25", "episode", "Low Tide", "S2 · E8  Slack Water", minutes = 47),
+            poster("26", "movie", "Lanterns", "2024", year = 2024),
+            poster("27", "movie", "Ember", "2023", year = 2023),
+        ),
         offlineNotice = if (offline) "Offline · showing saved rows" else null,
     )
+
+    /** An invented show with three seasons; the second is open, its fifth episode in progress. */
+    private fun showPage(): ShowPage {
+        fun item(key: String, type: String, title: String, index: Int? = null, ep: String? = null, progress: Float? = null, watched: Boolean = false) =
+            PlexItem(ratingKey = key, type = type, title = title, subtitle = if (type == "season") "Season $index" else ep?.let { "S2 · E$index  $it" },
+                episodeTitle = ep, posterPath = null, artPath = "/a/show", summary = if (type == "show") SHOW_SUMMARY else null,
+                year = 2023, contentRating = "TV-14", rating = if (type == "show") 8.6f else null, durationMs = 48 * 60_000L,
+                progress = progress, watched = watched, index = index, seasonKey = if (ep != null) "s2" else null)
+        val show = item("show", "show", "Lighthouse Keepers")
+        val episodes = listOf("Low Water", "The Lamp Room", "Fog Bell", "Supply Run", "Northern Light", "Two Keepers", "Last Ferry")
+            .mapIndexed { i, t -> item("e$i", "episode", "Lighthouse Keepers", index = i + 1, ep = t, progress = if (i == 4) 0.3f else null, watched = i < 4) }
+        fun poster(it: PlexItem) = Poster(it, cardUrl = "card:${it.ratingKey}", backdropUrl = "art:show")
+        return ShowPage(
+            showKey = "show", seasonKey = "s2", show = poster(show), next = poster(episodes[4]),
+            seasons = (1..3).map { poster(item("s$it", "season", "Lighthouse Keepers", index = it)) },
+            episodes = episodes.map(::poster),
+        )
+    }
+
+    /** An invented movie library: its rows on top, then A–Z. */
+    private fun library(): LibraryState {
+        val titles = listOf(
+            "A Quiet Harbor", "After the Rain", "Amber Fields", "Atlas", "Blue Hour", "Borderlands", "Bright Water",
+            "Canyon Road", "Cold Front", "Copper Sky", "Daybreak", "Driftwood", "Echo Park Nights", "Ember",
+            "Far North", "Field Notes", "Glass City", "Golden Mile", "Harvest Moon", "High Tide", "Iron Gate",
+        )
+        val movies = titles.mapIndexed { i, t ->
+            val key = "m$i"
+            Poster(
+                item = PlexItem(ratingKey = key, type = "movie", title = t, subtitle = null, posterPath = "/p/$key", artPath = "/a/$key",
+                    year = 2015 + i % 10, progress = if (i % 6 == 2) 0.4f else null, addedAt = 1_700_000_000L + i * 997L % 13),
+                cardUrl = "card:$key", backdropUrl = "art:$key", posterUrl = "poster:$key:$t",
+            )
+        }
+        return LibraryState(
+            sections = listOf(PlexSection("1", "movie", "Movies"), PlexSection("2", "show", "TV Shows"), PlexSection("3", "show", "Anime")),
+            content = mapOf(
+                "1" to SectionContent(
+                    all = movies,
+                    continueWatching = movies.filter { it.item.progress != null },
+                    recentlyAdded = movies.sortedByDescending { it.item.addedAt }.take(8),
+                    recentlyReleased = movies.sortedByDescending { it.item.year }.take(8),
+                ),
+            ),
+        )
+    }
 
     private fun poster(
         key: String, type: String, title: String, subtitle: String,
@@ -186,7 +300,7 @@ class ScreenshotTest {
             posterPath = "/p/$key", artPath = "/a/$key", summary = summary, year = year,
             contentRating = rated, rating = rating, durationMs = minutes?.let { it * 60_000L }, progress = progress,
         ),
-        imageUrl = "poster:$key:$title",
+        cardUrl = "card:$key",
         backdropUrl = "art:$key",
     )
 }
@@ -211,7 +325,7 @@ private class FakeArt(private val context: android.content.Context) : Intercepto
         val parts = data.split(":")
         val key = parts.getOrElse(1) { "0" }
         val palette = palettes[Math.floorMod(key.hashCode(), palettes.size)]
-        return if (parts[0] == "art") landscape(palette, key) else poster(palette, parts.getOrElse(2) { "" })
+        return if (parts[0] == "art" || parts[0] == "card") landscape(palette, key) else poster(palette, parts.getOrElse(2) { "" })
     }
 
     private fun landscape(p: IntArray, key: String): Bitmap {

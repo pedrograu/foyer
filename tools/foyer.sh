@@ -21,7 +21,12 @@ ATV_LAUNCHER="com.google.android.tvlauncher"
 SETUP_WIZARD="com.google.android.tungsten.setupwraith"
 STATE_DIR="${FOYER_STATE_DIR:-$HOME/.foyer}"
 ADB="${ADB:-adb}"
-DEFAULT_APK="$(cd "$(dirname "$0")/.." && pwd)/app/build/outputs/apk/debug/app-debug.apk"
+# The optimized (release) build is much faster on TV hardware; the debug build is a fallback.
+APK_DIR="${FOYER_APK_DIR:-$(cd "$(dirname "$0")/.." && pwd)/app/build/outputs/apk}"
+default_apk() {
+  if [[ -f "$APK_DIR/release/app-release.apk" ]]; then echo "$APK_DIR/release/app-release.apk"
+  else echo "$APK_DIR/debug/app-debug.apk"; fi
+}
 
 # ---------- output ----------
 say()  { printf '%s\n' "$*"; }
@@ -65,12 +70,20 @@ disabled()   { sh_ pm list packages -d "$1" | grep -x "package:$1" >/dev/null; }
 enabled()    { installed "$1" && ! disabled "$1"; }
 
 home_app() {
+  local holder=""
+  # Some Android 11 TVs have no `get-role-holders`; fall back to asking which app handles Home.
   if (( $(sdk) >= 29 )); then
-    sh_ cmd role get-role-holders --user 0 android.app.role.HOME | head -n 1
-  else
-    sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME \
-      | tail -n 1 | cut -d/ -f1
+    holder="$(sh_ cmd role get-role-holders --user 0 android.app.role.HOME 2>/dev/null | head -n 1 || true)"
+    [[ "$holder" == *nknown* || "$holder" == *rror* ]] && holder=""
   fi
+  if [[ -z "$holder" ]] && (( $(sdk) >= 29 )); then
+    holder="$(sh_ dumpsys role | grep -A3 'name=android.app.role.HOME' | sed -n 's/.*holders=//p' | head -n 1 || true)"
+  fi
+  if [[ -z "$holder" ]]; then
+    holder="$(sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME \
+      | tail -n 1 | cut -d/ -f1)"
+  fi
+  printf '%s\n' "$holder"
 }
 
 stock_launcher() {
@@ -181,8 +194,8 @@ cmd_check() {
 
 cmd_install() {
   require_device
-  local apk="${1:-$DEFAULT_APK}"
-  [[ -f "$apk" ]] || die "APK not found: $apk. Build it with ./gradlew assembleDebug, or pass the APK path."
+  local apk="${1:-$(default_apk)}"
+  [[ -f "$apk" ]] || die "APK not found: $apk. Build it with ./gradlew assembleRelease, or pass the APK path."
   (( $(sdk) >= 26 )) || die "Android 8.0 or newer is required."
   save_original_state
   local out

@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 import io.github.pedrograu.foyer.plex.PlexIntents
+import io.github.pedrograu.foyer.apps.TvInputs
 import io.github.pedrograu.foyer.ui.HomeActions
 import io.github.pedrograu.foyer.ui.HomeScreen
 import io.github.pedrograu.foyer.ui.SignInScreen
@@ -24,18 +25,50 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The screen paints its own background; the window's would be one more full-screen fill.
+        window.setBackgroundDrawable(null)
 
         val actions = HomeActions(
             openApp = { app -> launch(app.launchIntent()) },
             openPoster = { poster ->
-                val plex = viewModel.state.value.plex as? PlexState.Ready
-                val opened = plex != null && PlexIntents.open(this, plex.machineId, poster.item)
-                if (!opened) toast("Install the Plex app to play this.")
+                // Shows and seasons open their page here; movies and episodes play in Plex.
+                if (poster.item.type == "show" || poster.item.type == "season") {
+                    viewModel.openShow(poster.item)
+                } else {
+                    val plex = viewModel.state.value.plex as? PlexState.Ready
+                    val opened = plex != null && PlexIntents.open(this, plex.machineId, poster.item)
+                    if (!opened) toast("Install the Plex app to play this.")
+                }
             },
             signIn = viewModel::startSignIn,
             signOut = viewModel::signOut,
             refresh = viewModel::refreshPlex,
             openSettings = { launch(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+            addToTopBar = viewModel::addToTopBar,
+            removeFromTopBar = viewModel::removeFromTopBar,
+            moveInTopBar = viewModel::moveInTopBar,
+            showTab = viewModel::showTab,
+            refreshLibrary = viewModel::refreshLibrary,
+            toggleLibrary = viewModel::toggleLibrary,
+            selectSeason = viewModel::selectSeason,
+            closeShow = viewModel::closeShow,
+            retryShow = viewModel::retryShow,
+            playFromStart = { poster ->
+                val plex = viewModel.state.value.plex as? PlexState.Ready
+                val opened = plex != null && PlexIntents.open(this, plex.machineId, poster.item, fromStart = true)
+                if (!opened) toast("Install the Plex app to play this.")
+            },
+            setWatched = { poster, watched -> viewModel.setWatched(poster.item, watched) },
+            clearNotice = viewModel::clearNotice,
+            openSearch = viewModel::openSearch,
+            switchInput = { input -> launch(TvInputs.switchIntent(input)) },
+            closeSearch = viewModel::closeSearch,
+            search = viewModel::search,
+            goToShow = { poster ->
+                val item = poster.item
+                val showKey = item.showKey
+                if (showKey != null) viewModel.openShow(item.copy(ratingKey = showKey, type = "show"))
+            },
         )
 
         setContent {
@@ -52,6 +85,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    // The Home button on the remote arrives here (launchMode singleTask) when Foyer is already running.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME) && viewModel.state.value.signIn == null) viewModel.goHome()
     }
 
     override fun onResume() {

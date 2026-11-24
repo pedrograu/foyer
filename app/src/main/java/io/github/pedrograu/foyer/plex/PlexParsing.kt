@@ -49,6 +49,37 @@ object PlexParsing {
             .filter { it.protocol == "https" && !it.relay && it.uri.startsWith("https://") }
             .sortedByDescending { it.local }
 
+    /** The server's movie and TV libraries (other kinds, such as music, are left out). */
+    fun sections(json: String): List<PlexSection> {
+        val container = JSONObject(json).optJSONObject("MediaContainer") ?: return emptyList()
+        val dirs = container.optJSONArray("Directory") ?: return emptyList()
+        return (0 until dirs.length()).map { dirs.getJSONObject(it) }
+            .map { PlexSection(it.optString("key"), it.optString("type"), it.optString("title")) }
+            .filter { it.key.isNotBlank() && (it.type == "movie" || it.type == "show") }
+    }
+
+    /** Saves a library list in the same shape the server sends, so [sections] reads it back. */
+    fun encodeSections(sections: List<PlexSection>): String {
+        val dirs = JSONArray()
+        sections.forEach { dirs.put(JSONObject().put("key", it.key).put("type", it.type).put("title", it.title)) }
+        return JSONObject().put("MediaContainer", JSONObject().put("Directory", dirs)).toString()
+    }
+
+    /**
+     * Search results from `/hubs/search`: the movies and shows hubs, in the server's order of
+     * relevance. Other hubs (people, music, …) are left out.
+     */
+    fun searchResults(json: String): List<PlexItem> {
+        val hubs = JSONObject(json).optJSONObject("MediaContainer")?.optJSONArray("Hub") ?: return emptyList()
+        return (0 until hubs.length()).map { hubs.getJSONObject(it) }
+            .filter { it.optString("type") == "movie" || it.optString("type") == "show" }
+            .flatMap { hub ->
+                val m = hub.optJSONArray("Metadata") ?: JSONArray()
+                (0 until m.length()).map { item(m.getJSONObject(it)) }
+            }
+            .distinctBy { it.ratingKey }
+    }
+
     fun items(json: String): List<PlexItem> {
         val container = JSONObject(json).optJSONObject("MediaContainer") ?: return emptyList()
         val metadata = container.optJSONArray("Metadata") ?: return emptyList()
@@ -64,6 +95,7 @@ object PlexParsing {
         val year = o.optInt("year", 0).takeIf { it > 0 }
         val rating = (o.optDouble("audienceRating").takeUnless { it.isNaN() }
             ?: o.optDouble("rating").takeUnless { it.isNaN() })?.toFloat()
+        val logo = clearLogo(o)
         val common = PlexItem(
             ratingKey = o.getString("ratingKey"),
             type = type,
@@ -71,12 +103,18 @@ object PlexParsing {
             subtitle = year?.toString(),
             posterPath = o.optStringOrNull("thumb"),
             artPath = o.optStringOrNull("art"),
+            logoPath = logo,
+            sortTitle = o.optStringOrNull("titleSort"),
+            addedAt = o.optLong("addedAt", 0).takeIf { it > 0 },
+            releasedAt = o.optStringOrNull("originallyAvailableAt")?.take(10),
             summary = o.optStringOrNull("summary"),
             year = year,
             contentRating = o.optStringOrNull("contentRating"),
             rating = rating,
             durationMs = duration.takeIf { it > 0 },
             progress = progress,
+            watched = watched(o),
+            index = o.optInt("index", -1).takeIf { it >= 0 },
         )
 
         return when (type) {
@@ -87,6 +125,9 @@ object PlexParsing {
                 posterPath = o.optStringOrNull("grandparentThumb") ?: o.optStringOrNull("parentThumb")
                     ?: o.optStringOrNull("thumb"),
                 artPath = o.optStringOrNull("grandparentArt") ?: o.optStringOrNull("art"),
+                stillPath = o.optStringOrNull("thumb"),
+                showKey = o.optStringOrNull("grandparentRatingKey"),
+                seasonKey = o.optStringOrNull("parentRatingKey"),
             )
             "season" -> common.copy(
                 title = o.optStringOrNull("parentTitle") ?: title,
@@ -94,10 +135,36 @@ object PlexParsing {
                 posterPath = o.optStringOrNull("thumb") ?: o.optStringOrNull("parentThumb"),
                 artPath = o.optStringOrNull("art") ?: o.optStringOrNull("parentArt"),
                 summary = o.optStringOrNull("summary") ?: o.optStringOrNull("parentSummary"),
+                showKey = o.optStringOrNull("parentRatingKey"),
                 progress = null,
             )
             else -> common
         }
+    }
+
+    /** Movies and episodes: played at least once. Shows and seasons: every episode played. */
+    private fun watched(o: JSONObject): Boolean {
+        val leaves = o.optInt("leafCount", -1)
+        return if (leaves > 0) o.optInt("viewedLeafCount", 0) >= leaves else o.optInt("viewCount", 0) > 0
+    }
+
+    /**
+     * The episode to play next for a show, from `/library/metadata/<show>?includeOnDeck=1`:
+     * the one in progress or the next unwatched one. Null when there is none (all watched, or
+     * the server didn't say).
+     */
+    fun onDeck(json: String): PlexItem? {
+        val show = JSONObject(json).optJSONObject("MediaContainer")?.optJSONArray("Metadata")?.optJSONObject(0) ?: return null
+        val episode = show.optJSONObject("OnDeck")?.optJSONArray("Metadata")?.optJSONObject(0) ?: return null
+        return item(episode)
+    }
+
+    /** The `clearLogo` entry of the item's `Image` list (newer servers list it there). */
+    private fun clearLogo(o: JSONObject): String? {
+        val images = o.optJSONArray("Image") ?: return null
+        return (0 until images.length()).map { images.getJSONObject(it) }
+            .firstOrNull { it.optString("type") == "clearLogo" }
+            ?.optStringOrNull("url")
     }
 
     private fun episodeLabel(o: JSONObject, title: String): String {

@@ -17,7 +17,7 @@ MainActivity (HOME intent filter)
       ├─ PlexAccount          plex.tv: PIN sign-in, server discovery
       ├─ PlexServerApi        your server: onDeck, recentlyAdded
       ├─ PlexCacheDb (Room)   SQLite copy of the rows: the screen always draws from here
-      ├─ PlexImages           token-free, server-resized poster / backdrop URLs
+      ├─ PlexImages           token-free, server-resized card / backdrop URLs
       ├─ TokenStore           Keystore-encrypted secrets
       └─ Http                 shared OkHttp client + PlexAuthInterceptor
 ```
@@ -31,7 +31,7 @@ the home screen.
 | `MainActivity` | Registered as `HOME`. Back does nothing on the home screen. |
 | `HomeViewModel` | Loads apps on every resume; refreshes Plex at most every 2 minutes; combines cached rows with the connection status. |
 | `data/PlexCache` | Room database (`row_items` table): titles, summaries, image paths, progress. |
-| `ui/HomeScreen` | Hero area (backdrop + details), poster rows, apps row. |
+| `ui/HomeScreen` | Top bar (app icons, menu, clock), hero area (backdrop + details), rows of wide cards, apps row. |
 | `ui/HeroText` | Metadata line ("S2 · E4 … · TV-14 · 52m · ★ 8.4"), time left. |
 | `apps/AppRepository` | Lists apps with a TV launcher entry, with their 16:9 banners. |
 | `plex/PlexClient` | `PlexAccount` (plex.tv) and `PlexServerApi` (your server). |
@@ -45,14 +45,103 @@ adding one more source and one more row, without changing the rest.
 
 ## Hero area
 
-- When a poster gets focus, the top of the screen shows that title's **background art**
+- When a card gets focus, the top of the screen shows that title's **background art**
   (Plex `art`, or the show's art for episodes). It also shows the title, a metadata line, the
   time left and 3 lines of summary.
+- The title is the show's or movie's **logo** (Plex `clearLogo`, fetched as PNG to keep its
+  transparency) when there is one, otherwise the name in spaced capitals. Episodes and
+  seasons don't carry their show's logo, so each refresh reads the details of every show in
+  the rows (`/library/metadata/<show>`, one small request per show, in parallel); a failed
+  lookup just means the text title.
+- The **screen colours follow the art**: a tiny copy of the background (about 32×18 px,
+  from the disk cache) gives the main hue (`ArtColors`, pure and unit-tested). The page
+  background and the progress bars fade to it over 600 ms. The colours are read only while
+  drawing, so the fade repaints without recomposing the rows.
 - The art is darkened towards the left and bottom with gradients, so text and rows stay
   readable on any image. It is not blurred: a real-time blur is expensive on this hardware.
 - The background only changes once focus has **rested 250 ms** on a title, so holding an
-  arrow key doesn't load an image per poster. Changes cross-fade over 450 ms.
-- Moving onto the Apps row fades back to the plain background.
+  arrow key doesn't load an image per card. Changes cross-fade over 450 ms.
+- Moving onto the Apps row fades back to the plain background and colours.
+- **Top-bar apps** are the user's choice (`TopBarApps`, pure and unit-tested): an ordered
+  list of package names in SharedPreferences. The bar has 6 places; free ones show a **+**
+  that opens a picker of the apps not yet in the bar. Until changed it shows the first 6
+  apps; uninstalled apps drop out. Holding OK on an app enters **edit mode** on its top-bar
+  icon (adding it first if needed): Left/Right move it, Down removes it, OK or Back finish.
+  There is deliberately no pop-up menu: the release of the long press would land on its first
+  entry. In edit mode an OK release only counts after an OK press made in edit mode.
+- The focused row scrolls to the top of the list, so rows replace each other under the hero
+  instead of leaving part of the previous row showing.
+- Cards are 16:9. Continue Watching shows each show's art; Recently Added shows each new
+  episode's own still, so several episodes of one show don't look the same.
+
+## Library tabs
+
+- The top bar has **Home** plus one pill per Plex **movie or TV library** the account can see,
+  named and ordered as on the server (music and photo libraries are left out). The pills
+  scroll sideways if they don't fit. **Menu → Libraries** lists every such library with a
+  check box to hide or show its tab (saved on the device). Back on a library tab returns to
+  Home. A tab opens as soon as focus rests on its pill for 250 ms (no OK needed), so tabs can
+  be flipped through; sliding past pills doesn't load each library. Down enters the tab.
+- A tab shows the library's newest titles as a row of wide cards, then the whole library as
+  an A–Z poster grid (7 columns), with a letter strip on the right ("#", A–Z; letters with no
+  titles are dimmed and skipped). Holding Up or Down shows the current letter in large type.
+- Data flows like the rows. Each normal refresh reads `/library/sections` (one small request)
+  and keeps the list in preferences. Opening a tab fetches that library
+  (`/library/sections/<id>/all`, 100 titles per request) if it is older than 30 minutes,
+  sorts it A–Z (`LibraryIndex`: Plex's sort title, accents and case ignored, digits first) and
+  saves it in Room as a row named `library:<id>`. The screen observes Room. Libraries that
+  disappear from the server are deleted from the cache.
+- Some servers answer **500** for a page containing a title they can't send. `Paging` then
+  retries that page in smaller pieces down to single titles and skips only a title that still
+  fails (giving up after 10 in a row), so one bad title doesn't hide a whole library.
+- Posters (220×330) load only as they scroll into view and are not pre-downloaded, since a
+  library can hold thousands of titles; the disk cache keeps the ones already seen.
+
+## Show pages
+
+- Selecting a **show** (in a library tab) or a **season** (in Recently Added) opens its page
+  over the current tab; movies and episodes play straight away. Back closes the page and puts
+  focus back on the title that opened it (library tabs keep their scroll position).
+- The page shows the show's art, logo, details and summary, a **Resume / Play S2 · E5**
+  button for the next episode (Plex's "on deck" for the show, from
+  `/library/metadata/<show>?includeOnDeck=1`; the season's first episode if there is none),
+  season pills that open as soon as focus rests on them, and the open season's episodes
+  (still, number, title, length, progress, a tick when watched). It opens on the season asked
+  for, else the next episode's season, else the first season after "Specials".
+- Data flows like everything else: the show, its next episode, its seasons
+  (`/library/metadata/<show>/children`) and each season's episodes (`…/<season>/children`)
+  are saved in Room as rows `show:`, `ondeck:`, `seasons:` and `episodes:` plus the key, and
+  the page observes them. A show seen before appears at once while fresh data loads.
+- A whole show can't be sent to Plex's `plex://watch/video` link (Plex just opens its home
+  screen), which is why shows get their own page.
+
+## Search, title menu, inputs
+
+- **Search** (🔍 before the tabs) opens a text box; the TV's keyboard types into it and results
+  follow as you type, 400 ms after the last key (`/hubs/search`, movies and shows hubs only,
+  `PlexParsing.searchResults`). Back closes it.
+- **Holding OK on a title** opens a small menu: play from the beginning (titles in progress),
+  play or resume, mark watched or unwatched (`/:/scrobble` and `/:/unscrobble`; for a show or
+  season, every episode), go to the show (episodes and seasons). A menu opened by holding OK
+  ignores OK until it is pressed again inside it, so the release can't pick an entry.
+- **Inputs** (☰ → Inputs) lists the TV's pass-through inputs (`TvInputManager`, HDMI and
+  similar) and switches with a `TvContract` pass-through URI, which the system TV app opens.
+  Boxes without inputs (most streaming boxes) don't show the entry.
+- Wide cards show the title's **logo** when it has one, decoded small (240×68 px) from the
+  same file as the hero's.
+
+## Performance on TV hardware
+
+- Install the **release** build (`./gradlew assembleRelease`; `foyer.sh install` picks it).
+  The debug build runs Compose several times slower, which on a low-end TV means seconds
+  per key press. The release build is signed with the computer's debug key, so it installs
+  over a debug build and keeps the Plex sign-in.
+- The hero background (picture plus two gradients) is drawn into its own cached layer
+  (`CompositingStrategy.Offscreen`), so focus animations don't redraw a full-screen picture
+  each frame; the window's own background is removed because the screen paints its own.
+  On a 2 GB Google TV this halved GPU time per frame.
+- Testing tip: on some TVs `adb screencap` stalls the GPU for about 5 s, and remote presses
+  sent meanwhile are lost or late. Wait a few seconds after a capture before pressing keys.
 
 ## Caching and memory (low-RAM devices)
 
@@ -61,17 +150,19 @@ The scarce resource is RAM, not storage, so the app keeps a lot on disk and litt
 | What | Where | Size |
 |---|---|---|
 | Row contents (titles, summaries, image paths, progress) | SQLite via Room, app-private storage | a few hundred KB |
-| Posters and backgrounds (raw JPEG bytes) | Coil disk cache, app-private cache dir | up to 200 MB |
+| Cards, backgrounds and logos (raw image bytes) | Coil disk cache, app-private cache dir | up to 200 MB |
 | Decoded images on screen | Coil memory cache | ≤ 15% of the app's heap |
 
-- After each refresh, every poster (300×450) and background (960×540) in the rows is
+- After each refresh, every card (352×198), background (1920×1080) and logo (fitted in
+  840×240) in the rows is
   **pre-downloaded to disk** (memory cache bypassed). Focus changes then decode from flash,
   with no network wait.
 - Images are resized **by the Plex server** (`/photo/:/transcode`), so the TV never
-  downloads or decodes full-size artwork. A 960×540 background is about 2 MB decoded,
-  against 8 MB at 1080p.
+  downloads or decodes full-size artwork. Backgrounds are fetched at 1080p, the size
+  Android TV draws apps at: smaller looks soft when stretched, larger is wasted. That is
+  about 8 MB decoded; the memory-cache cap above bounds how many are kept.
 - At start-up the image interceptor is authorized from the cached server address, so cached
-  posters and backgrounds show before the first refresh finishes.
+  cards and backgrounds show before the first refresh finishes.
 - The database is a cache: on a schema change it is rebuilt from the server
   (`fallbackToDestructiveMigration`).
 
@@ -104,13 +195,19 @@ The app asks only for the `INTERNET` permission.
 
 ## Known limitations / to verify on a device
 
-- **Opening a specific title in Plex**: `PlexIntents` tries a `plex://` deep link. Plex doesn't
-  document that format, so it needs testing. If it fails, selecting a poster opens Plex.
+- **Opening a specific title in Plex**: Plex doesn't document its links. `PlexIntents` uses
+  `plex://watch/video?uri=server://<machineId>/com.plexapp.plugins.library/library/metadata/<key>`,
+  the form the Plex app (2026.22) itself handles, plus `&offset=<seconds>` to resume a
+  title in progress (Plex's own Continue Watching links use `offset`). Checked on a Google
+  TV: episodes and movies play directly and resume where they were left. The earlier
+  `plex://server://…` form only opened Plex. Plex accepts any `plex://` link, so if the
+  form changes, selecting a card just opens Plex. Not yet checked: what happens for a
+  whole season (Recently Added can list seasons).
 - **HTTPS on the local network** relies on `*.plex.direct` DNS. Some routers block it
   ("DNS rebinding protection"). In that case either allow `plex.direct` on the router, or
   the server is reached through its remote HTTPS address.
 - **One server**: the first owned server is used. Choosing between several servers comes later.
-- **Selecting a poster while offline** still tries to open Plex, which will report that
+- **Selecting a card while offline** still tries to open Plex, which will report that
   the server is unavailable.
 - **Remote shortcut buttons** (YouTube, Prime Video, Apps) do nothing once the stock launcher
   is off. CleanYourTV solves this with an accessibility service; that's a candidate for a

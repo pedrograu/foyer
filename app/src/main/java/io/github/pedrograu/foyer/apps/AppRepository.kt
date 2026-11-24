@@ -14,8 +14,9 @@ data class AppEntry(
     val packageName: String,
     val activityName: String,
     val label: String,
-    /** 16:9 TV banner when the app has one. */
+    /** 16:9 TV banner when the app has one, for the Apps row. */
     val banner: ImageBitmap?,
+    /** Square icon, for the top bar (and the Apps row when there is no banner). */
     val icon: ImageBitmap?,
 ) {
     fun launchIntent(): Intent =
@@ -42,7 +43,7 @@ object AppRepository {
                     activityName = activity.name,
                     label = info.loadLabel(pm).toString(),
                     banner = banner?.toImage(320, 180),
-                    icon = if (banner == null) info.loadIcon(pm)?.toImage(128, 128) else null,
+                    icon = info.loadIcon(pm)?.toImage(96, 96),
                 )
             }
             .sortedWith(compareBy<AppEntry> { it.packageName != PlexIntents.PLEX_PACKAGE }.thenBy { it.label.lowercase() })

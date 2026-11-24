@@ -11,6 +11,9 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import io.github.pedrograu.foyer.apps.AppEntry
 import io.github.pedrograu.foyer.apps.AppRepository
+import io.github.pedrograu.foyer.apps.TopBarApps
+import io.github.pedrograu.foyer.apps.TvInput
+import io.github.pedrograu.foyer.apps.TvInputs
 import io.github.pedrograu.foyer.data.PlexCacheDb
 import io.github.pedrograu.foyer.data.RowItemEntity
 import io.github.pedrograu.foyer.data.Rows
@@ -19,30 +22,113 @@ import io.github.pedrograu.foyer.net.HttpStatusException
 import io.github.pedrograu.foyer.plex.PlexAccount
 import io.github.pedrograu.foyer.plex.PlexImages
 import io.github.pedrograu.foyer.plex.PlexItem
+import io.github.pedrograu.foyer.plex.PlexParsing
+import io.github.pedrograu.foyer.plex.PlexSection
 import io.github.pedrograu.foyer.plex.PlexServerApi
 import io.github.pedrograu.foyer.security.TokenStore
+import io.github.pedrograu.foyer.ui.HeroText
+import io.github.pedrograu.foyer.ui.LibraryIndex
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONException
 import java.io.IOException
 import java.util.UUID
 
+/** One library's titles for its tab: its rows, then every title A–Z. */
+data class SectionContent(
+    val all: List<Poster> = emptyList(),
+    val continueWatching: List<Poster> = emptyList(),
+    val recentlyAdded: List<Poster> = emptyList(),
+    val recentlyReleased: List<Poster> = emptyList(),
+) {
+    /** The title the hero shows before anything has focus. */
+    val firstPoster: Poster? get() = continueWatching.firstOrNull() ?: recentlyAdded.firstOrNull() ?: recentlyReleased.firstOrNull()
+}
+
+/** The Plex libraries shown as tabs, and what has been loaded of them. */
+data class LibraryState(
+    /** Every movie and TV library on the server, in the server's order. */
+    val sections: List<PlexSection> = emptyList(),
+    /** Keys of the libraries the user chose not to show as tabs. */
+    val hidden: Set<String> = emptySet(),
+    /** Loaded content, by library key. */
+    val content: Map<String, SectionContent> = emptyMap(),
+    /** Keys of libraries being fetched from the server right now. */
+    val loading: Set<String> = emptySet(),
+    val error: String? = null,
+) {
+    val visible: List<PlexSection> get() = sections.filter { it.key !in hidden }
+}
+
+/** The search screen: what was typed and what the server found. */
+data class SearchState(
+    val query: String = "",
+    val results: List<Poster> = emptyList(),
+    val searching: Boolean = false,
+    val error: String? = null,
+)
+
+/** A TV show's page: the show, its next episode, its seasons and the open season's episodes. */
+data class ShowPage(
+    val showKey: String,
+    /** The open season; null until the seasons are known. */
+    val seasonKey: String? = null,
+    /** A season to open first (when the page was opened from a season). */
+    val preferredSeason: String? = null,
+    val show: Poster? = null,
+    val next: Poster? = null,
+    val seasons: List<Poster> = emptyList(),
+    val episodes: List<Poster> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
+    /** The title that opened the page, to give focus back to on Back. */
+    val returnTo: String? = null,
+)
+
 data class HomeState(
     val apps: List<AppEntry> = emptyList(),
+    /** The TV's HDMI (and similar) inputs; empty on boxes without inputs. */
+    val inputs: List<TvInput> = emptyList(),
     val plex: PlexState = PlexState.Loading,
+    /** The open tab: null for Home, otherwise a library's key. */
+    val tab: String? = null,
+    /** An open show page, over the current tab. */
+    val showPage: ShowPage? = null,
+    /** Non-null while the search screen is open. */
+    val search: SearchState? = null,
+    /** A short message to show once (e.g. a failed action). */
+    val notice: String? = null,
+    val library: LibraryState = LibraryState(),
     /** Non-null while the sign-in screen is shown. */
     val signIn: SignInState? = null,
-)
+    /** The user's top-bar apps (package names, in order), or null for the default. */
+    val topBarPackages: List<String>? = null,
+) {
+    /** The apps shown in the top bar. */
+    val topBarApps: List<AppEntry>
+        get() {
+            val byPackage = apps.associateBy { it.packageName }
+            return TopBarApps.resolve(topBarPackages, apps.map { it.packageName }).mapNotNull { byPackage[it] }
+        }
+}
 
 sealed interface PlexState {
     data object SignedOut : PlexState
@@ -52,14 +138,24 @@ sealed interface PlexState {
         val machineId: String,
         val continueWatching: List<Poster>,
         val recentlyAdded: List<Poster>,
+        val recentlyReleased: List<Poster> = emptyList(),
         /** Set when the rows come from the local cache because the server can't be reached. */
         val offlineNotice: String? = null,
     ) : PlexState
     data class Error(val message: String) : PlexState
 }
 
-/** A Plex item plus its ready-to-load (token-free) image URLs. */
-data class Poster(val item: PlexItem, val imageUrl: String?, val backdropUrl: String?)
+/**
+ * A Plex item plus its ready-to-load (token-free) image URLs: card art, hero background, logo,
+ * and the portrait poster used by the library grid.
+ */
+data class Poster(
+    val item: PlexItem,
+    val cardUrl: String?,
+    val backdropUrl: String?,
+    val logoUrl: String? = null,
+    val posterUrl: String? = null,
+)
 
 data class SignInState(
     val code: String? = null,
@@ -75,6 +171,7 @@ private sealed interface Status {
     data class Unreachable(val message: String) : Status
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -90,8 +187,28 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private var lastRefresh = 0L
     private var refreshJob: Job? = null
     private var signInJob: Job? = null
+    private val libraryJobs = mutableMapOf<String, Job>()
+    private var showJob: Job? = null
+    private var searchJob: Job? = null
+    private var episodesJob: Job? = null
+    /** The open show page's show and season, which decide which cached rows to watch. */
+    private val showRows = MutableStateFlow<Pair<String, String?>?>(null)
+    private val lastLibraryRefresh = mutableMapOf<String, Long>()
+    /** When each library's rows (Continue Watching, Recently Added, Recently Released) were fetched. */
+    private val lastSectionRows = mutableMapOf<String, Long>()
+    private val sectionRowJobs = mutableMapOf<String, Job>()
 
     init {
+        _state.update {
+            it.copy(
+                topBarPackages = TopBarApps.decode(prefs.getString(KEY_TOP_BAR, null)),
+                library = LibraryState(
+                    sections = prefs.getString(KEY_SECTIONS, null)?.let { json -> runCatching { PlexParsing.sections(json) }.getOrNull() }.orEmpty(),
+                    hidden = TopBarApps.decode(prefs.getString(KEY_HIDDEN_SECTIONS, null)).orEmpty().toSet(),
+                ),
+            )
+        }
+
         // Authorize image loads from the cached address straight away, so cached posters
         // and backgrounds show even before the first refresh finishes.
         val uri = prefs.getString(KEY_SERVER_URI, null)
@@ -100,8 +217,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (host != null && token != null) Http.plexAuth.set(host, token)
 
         viewModelScope.launch {
-            combine(rows.observeAll(), status) { cached, status -> toPlexState(cached, status) }
-                .collect { plex -> _state.update { it.copy(plex = plex) } }
+            combine(rows.observeRows(listOf(Rows.CONTINUE_WATCHING, Rows.RECENTLY_ADDED, Rows.RECENTLY_RELEASED)), status) { cached, status ->
+                toPlexState(cached, status)
+            }.collect { plex -> _state.update { it.copy(plex = plex) } }
+        }
+        viewModelScope.launch {
+            showRows.flatMapLatest { keys ->
+                if (keys == null) flowOf(null) else rows.observeRows(
+                    listOfNotNull(Rows.show(keys.first), Rows.onDeck(keys.first), Rows.seasons(keys.first), keys.second?.let(Rows::episodes)),
+                ).map { keys to it }
+            }.collect { result -> if (result != null) onShowRows(result.first, result.second) }
+        }
+        viewModelScope.launch {
+            rows.observeLibraries()
+                .map { cached -> toContent(cached) }
+                .flowOn(Dispatchers.Default)
+                .collect { content -> _state.update { it.copy(library = it.library.copy(content = content)) } }
         }
     }
 
@@ -122,15 +253,413 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val base = prefs.getString(KEY_SERVER_URI, null)
         fun row(name: String) = cached.filter { it.row == name }.sortedBy { it.position }.map { e ->
             val item = e.toItem()
-            Poster(item, PlexImages.poster(base, item.posterPath), PlexImages.backdrop(base, item.artPath))
+            Poster(item, PlexImages.card(base, cardPath(name, item)), PlexImages.backdrop(base, item.artPath), PlexImages.logo(base, item.logoPath))
         }
         return PlexState.Ready(
             serverName = prefs.getString(KEY_SERVER_NAME, null) ?: "Plex",
             machineId = machineId,
             continueWatching = row(Rows.CONTINUE_WATCHING),
             recentlyAdded = row(Rows.RECENTLY_ADDED),
+            recentlyReleased = row(Rows.RECENTLY_RELEASED),
             offlineNotice = notice,
         )
+    }
+
+    /**
+     * Continue Watching shows each show's art; Recently Added and Recently Released show each
+     * episode's own still, so several episodes of one show don't look identical.
+     */
+    private fun cardPath(row: String, item: PlexItem): String? {
+        val kind = Rows.sectionRow(row)?.first
+        val stills = row == Rows.RECENTLY_ADDED || row == Rows.RECENTLY_RELEASED ||
+            kind == Rows.SectionRow.RECENTLY_ADDED || kind == Rows.SectionRow.RECENTLY_RELEASED
+        return if (stills) item.stillPath ?: item.artPath else item.artPath
+    }
+
+    /** The cached libraries (already in A–Z order, sorted when they were saved) and their rows. */
+    private fun toContent(cached: List<RowItemEntity>): Map<String, SectionContent> {
+        val base = prefs.getString(KEY_SERVER_URI, null)
+        fun poster(item: PlexItem) = Poster(
+            item, PlexImages.card(base, item.artPath), PlexImages.backdrop(base, item.artPath),
+            posterUrl = PlexImages.poster(base, item.posterPath),
+        )
+        fun rowPoster(row: String, item: PlexItem) = Poster(
+            item, PlexImages.card(base, cardPath(row, item)), PlexImages.backdrop(base, item.artPath),
+            PlexImages.logo(base, item.logoPath), PlexImages.poster(base, item.posterPath),
+        )
+        val byRow = cached.groupBy { it.row }.mapValues { (_, entities) -> entities.sortedBy { it.position }.map { it.toItem() } }
+        val keys = byRow.keys.mapNotNull { Rows.libraryKey(it) ?: Rows.sectionRow(it)?.second }.toSet()
+        return keys.associateWith { key ->
+            fun row(kind: Rows.SectionRow): List<Poster> {
+                val name = Rows.section(kind, key)
+                return byRow[name].orEmpty().map { rowPoster(name, it) }
+            }
+            val all = byRow[Rows.library(key)].orEmpty()
+            SectionContent(
+                all = all.map(::poster),
+                continueWatching = row(Rows.SectionRow.CONTINUE_WATCHING),
+                // Until the server's list is saved, the newest titles of the A–Z list stand in.
+                recentlyAdded = row(Rows.SectionRow.RECENTLY_ADDED).ifEmpty { LibraryIndex.newest(all).map(::poster) },
+                recentlyReleased = row(Rows.SectionRow.RECENTLY_RELEASED),
+            )
+        }
+    }
+
+    /** Images for a title on a show page: its still (or art) for cards, art, logo and poster. */
+    private fun showPoster(item: PlexItem): Poster {
+        val base = prefs.getString(KEY_SERVER_URI, null)
+        return Poster(
+            item, PlexImages.card(base, item.stillPath ?: item.artPath), PlexImages.backdrop(base, item.artPath),
+            PlexImages.logo(base, item.logoPath), PlexImages.poster(base, item.posterPath),
+        )
+    }
+
+    private fun onShowRows(keys: Pair<String, String?>, cached: List<RowItemEntity>) {
+        val (showKey, seasonKey) = keys
+        fun row(name: String) = cached.filter { it.row == name }.sortedBy { it.position }.map { it.toItem() }
+        val show = row(Rows.show(showKey)).firstOrNull()
+        val next = row(Rows.onDeck(showKey)).firstOrNull()
+        val seasons = row(Rows.seasons(showKey))
+        val episodes = seasonKey?.let { row(Rows.episodes(it)) }.orEmpty()
+        val page = _state.value.showPage?.takeIf { it.showKey == showKey } ?: return
+        _state.update {
+            it.copy(
+                showPage = page.copy(
+                    show = show?.let(::showPoster),
+                    next = next?.let(::showPoster),
+                    seasons = seasons.map(::showPoster),
+                    episodes = episodes.map(::showPoster),
+                ),
+            )
+        }
+        if (page.seasonKey == null) HeroText.initialSeason(seasons, page.preferredSeason, next)?.let(::selectSeason)
+    }
+
+    /**
+     * Opens a show's page, from the show itself or one of its seasons (that season opens
+     * first). What was saved before shows at once; the server is asked for fresh details.
+     */
+    fun openShow(item: PlexItem) {
+        val showKey = if (item.type == "season") item.showKey ?: return else item.ratingKey
+        val preferred = if (item.type == "season") item.ratingKey else null
+        _state.update { it.copy(showPage = ShowPage(showKey, preferredSeason = preferred, returnTo = item.ratingKey, loading = true)) }
+        showRows.value = showKey to null
+        loadShow(showKey)
+    }
+
+    /** Asks the server again for the open show page (after an error). */
+    fun retryShow() {
+        val page = _state.value.showPage ?: return
+        _state.update { it.copy(showPage = page.copy(loading = true, error = null)) }
+        loadShow(page.showKey)
+        page.seasonKey?.let { season ->
+            _state.update { it.copy(showPage = it.showPage?.copy(seasonKey = null)) }
+            selectSeason(season)
+        }
+    }
+
+    private fun loadShow(showKey: String) {
+        showJob?.cancel()
+        showJob = viewModelScope.launch {
+            fetchForShow(showKey) { server ->
+                val (show, next) = server.showDetails(showKey)
+                val seasons = server.children(showKey)
+                val now = System.currentTimeMillis()
+                rows.replaceRow(Rows.show(showKey), listOfNotNull(show).map { RowItemEntity.from(Rows.show(showKey), 0, it, now) })
+                rows.replaceRow(Rows.onDeck(showKey), listOfNotNull(next).map { RowItemEntity.from(Rows.onDeck(showKey), 0, it, now) })
+                rows.replaceRow(Rows.seasons(showKey), seasons.mapIndexed { i, s -> RowItemEntity.from(Rows.seasons(showKey), i, s, now) })
+            }
+        }
+    }
+
+    /** Shows a season's episodes on the open show page. */
+    fun selectSeason(seasonKey: String) {
+        val page = _state.value.showPage ?: return
+        if (page.seasonKey == seasonKey) return
+        _state.update { it.copy(showPage = page.copy(seasonKey = seasonKey)) }
+        showRows.value = page.showKey to seasonKey
+        episodesJob?.cancel()
+        episodesJob = viewModelScope.launch {
+            fetchForShow(page.showKey) { server ->
+                val episodes = server.children(seasonKey)
+                val now = System.currentTimeMillis()
+                rows.replaceRow(Rows.episodes(seasonKey), episodes.mapIndexed { i, e -> RowItemEntity.from(Rows.episodes(seasonKey), i, e, now) })
+            }
+        }
+    }
+
+    /**
+     * Marks a title watched or unwatched on the server, then refreshes what shows it: the
+     * Home rows, the open library tab and the open show page.
+     */
+    fun setWatched(item: PlexItem, watched: Boolean) {
+        viewModelScope.launch {
+            val machineId = prefs.getString(KEY_MACHINE_ID, null) ?: return@launch
+            val serverToken = secrets.get(SECRET_SERVER_TOKEN) ?: return@launch
+            try {
+                (api ?: connect(machineId, serverToken)).setWatched(item.ratingKey, watched)
+            } catch (e: IOException) {
+                api = null
+                _state.update { it.copy(notice = "Couldn't reach your Plex server.") }
+                return@launch
+            } catch (e: PlexSetupException) {
+                return@launch
+            }
+            refreshPlex()
+            _state.value.tab?.let(::refreshLibrary)
+            if (_state.value.showPage != null) retryShow()
+        }
+    }
+
+    fun openSearch() = _state.update { it.copy(search = it.search ?: SearchState()) }
+
+    fun closeSearch() {
+        searchJob?.cancel()
+        _state.update { it.copy(search = null) }
+    }
+
+    /** Searches as the user types, once typing pauses (no request per key). */
+    fun search(query: String) {
+        _state.update { it.copy(search = (it.search ?: SearchState()).copy(query = query)) }
+        searchJob?.cancel()
+        if (query.isBlank()) {
+            _state.update { it.copy(search = it.search?.copy(results = emptyList(), searching = false, error = null)) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DELAY_MS)
+            _state.update { it.copy(search = it.search?.copy(searching = true, error = null)) }
+            val machineId = prefs.getString(KEY_MACHINE_ID, null) ?: return@launch
+            val serverToken = secrets.get(SECRET_SERVER_TOKEN) ?: return@launch
+            val result = try {
+                (api ?: connect(machineId, serverToken)).search(query.trim())
+            } catch (e: IOException) {
+                api = null
+                _state.update { it.copy(search = it.search?.copy(searching = false, error = "Can't reach your Plex server.")) }
+                return@launch
+            } catch (e: JSONException) {
+                _state.update { it.copy(search = it.search?.copy(searching = false, error = "Couldn't read the results.")) }
+                return@launch
+            } catch (e: PlexSetupException) {
+                return@launch
+            }
+            _state.update { it.copy(search = it.search?.copy(results = result.map(::showPoster), searching = false)) }
+        }
+    }
+
+    fun clearNotice() = _state.update { it.copy(notice = null) }
+
+    fun closeShow() {
+        showJob?.cancel()
+        episodesJob?.cancel()
+        showRows.value = null
+        _state.update { it.copy(showPage = null) }
+    }
+
+    /** Runs a show-page request, keeping the page's loading and error state up to date. */
+    private suspend fun fetchForShow(showKey: String, block: suspend (PlexServerApi) -> Unit) {
+        fun status(loading: Boolean, error: String?) = _state.update {
+            val page = it.showPage?.takeIf { p -> p.showKey == showKey } ?: return@update it
+            it.copy(showPage = page.copy(loading = loading, error = error))
+        }
+        val machineId = prefs.getString(KEY_MACHINE_ID, null)
+        val serverToken = secrets.get(SECRET_SERVER_TOKEN)
+        if (machineId == null || serverToken == null) return
+        try {
+            block(api ?: connect(machineId, serverToken))
+            status(false, null)
+        } catch (e: HttpStatusException) {
+            api = null
+            if (e.code == 401) forgetPlex() else status(false, "Plex server answered with an error (${e.code}).")
+        } catch (e: IOException) {
+            api = null
+            status(false, "Can't reach your Plex server. Is it on?")
+        } catch (e: JSONException) {
+            status(false, "Couldn't read this show from your Plex server.")
+        } catch (e: PlexSetupException) {
+            api = null
+            status(false, e.message ?: "Plex is not set up.")
+        }
+    }
+
+    /**
+     * Opens a library's tab (or Home, for null). The whole library is fetched again when it is
+     * stale; its rows, which change more often, sooner.
+     */
+    fun showTab(sectionKey: String?) {
+        _state.update { it.copy(tab = sectionKey) }
+        if (sectionKey != null) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - (lastLibraryRefresh[sectionKey] ?: 0L) > LIBRARY_REFRESH_MS) {
+                refreshLibrary(sectionKey)
+            } else if (now - (lastSectionRows[sectionKey] ?: 0L) > REFRESH_INTERVAL_MS) {
+                sectionRowJobs[sectionKey]?.cancel()
+                sectionRowJobs[sectionKey] = viewModelScope.launch {
+                    val machineId = prefs.getString(KEY_MACHINE_ID, null) ?: return@launch
+                    val serverToken = secrets.get(SECRET_SERVER_TOKEN) ?: return@launch
+                    val server = try {
+                        api ?: connect(machineId, serverToken)
+                    } catch (e: IOException) {
+                        api = null
+                        return@launch
+                    } catch (e: PlexSetupException) {
+                        return@launch
+                    }
+                    refreshSectionRows(server, sectionKey)
+                }
+            }
+        }
+    }
+
+    /** The Home button: back to the Home tab, closing any open show page or search. */
+    fun goHome() {
+        closeShow()
+        closeSearch()
+        showTab(null)
+    }
+
+    /** Shows or hides a library's tab. */
+    fun toggleLibrary(sectionKey: String) {
+        val hidden = _state.value.library.hidden.let { if (sectionKey in it) it - sectionKey else it + sectionKey }
+        prefs.edit().putString(KEY_HIDDEN_SECTIONS, TopBarApps.encode(hidden.toList())).apply()
+        _state.update {
+            it.copy(library = it.library.copy(hidden = hidden), tab = if (it.tab in hidden) null else it.tab)
+        }
+    }
+
+    /** Fetches one library from the server and saves it, A–Z, in the cache. */
+    fun refreshLibrary(sectionKey: String) {
+        libraryJobs[sectionKey]?.cancel()
+        libraryJobs[sectionKey] = viewModelScope.launch {
+            val machineId = prefs.getString(KEY_MACHINE_ID, null)
+            val serverToken = secrets.get(SECRET_SERVER_TOKEN)
+            if (machineId == null || serverToken == null) return@launch
+            setLibraryStatus(sectionKey, loading = true, error = null)
+            try {
+                val server = api ?: connect(machineId, serverToken)
+                // The rows above the grid come in alongside; they don't hold up the grid.
+                sectionRowJobs[sectionKey]?.cancel()
+                sectionRowJobs[sectionKey] = launch { refreshSectionRows(server, sectionKey) }
+                val items = server.sectionItems(sectionKey).distinctBy { it.ratingKey }
+                val sorted = withContext(Dispatchers.Default) { LibraryIndex.sorted(items) }
+                val row = Rows.library(sectionKey)
+                val now = System.currentTimeMillis()
+                rows.replaceRow(row, sorted.mapIndexed { i, item -> RowItemEntity.from(row, i, item, now) })
+                lastLibraryRefresh[sectionKey] = SystemClock.elapsedRealtime()
+                setLibraryStatus(sectionKey, loading = false, error = null)
+            } catch (e: HttpStatusException) {
+                api = null
+                if (e.code == 401) forgetPlex() else setLibraryStatus(sectionKey, false, "Plex server answered with an error (${e.code}).")
+            } catch (e: IOException) {
+                api = null
+                setLibraryStatus(sectionKey, false, "Can't reach your Plex server. Is it on?")
+            } catch (e: JSONException) {
+                setLibraryStatus(sectionKey, false, "Couldn't read this library from your Plex server.")
+            } catch (e: PlexSetupException) {
+                api = null
+                setLibraryStatus(sectionKey, false, e.message ?: "Plex is not set up.")
+            }
+        }
+    }
+
+    /**
+     * Fetches and saves a library's Continue Watching, Recently Added and Recently Released.
+     * A failure keeps the saved rows: the grid's own refresh reports connection problems.
+     */
+    private suspend fun refreshSectionRows(server: PlexServerApi, sectionKey: String) {
+        val section = _state.value.library.sections.find { it.key == sectionKey } ?: return
+        try {
+            val lists = coroutineScope {
+                val deck = async { server.sectionContinueWatching(sectionKey) }
+                val added = async { server.sectionRecentlyAdded(sectionKey) }
+                val released = async { LibraryIndex.released(server.sectionReleased(section), today()) }
+                mapOf(
+                    Rows.SectionRow.CONTINUE_WATCHING to deck.await(),
+                    Rows.SectionRow.RECENTLY_ADDED to added.await(),
+                    Rows.SectionRow.RECENTLY_RELEASED to released.await(),
+                )
+            }
+            val logos = showLogos(server, lists.values.flatten())
+            val now = System.currentTimeMillis()
+            val saved = lists.map { (kind, items) ->
+                val row = Rows.section(kind, sectionKey)
+                val withLogos = items.map { withLogo(it, logos) }
+                rows.replaceRow(row, withLogos.mapIndexed { i, item -> RowItemEntity.from(row, i, item, now) })
+                withLogos.map { row to it }
+            }
+            lastSectionRows[sectionKey] = SystemClock.elapsedRealtime()
+            prefetchImages(server.base, saved.flatten())
+        } catch (e: IOException) {
+            return
+        } catch (e: JSONException) {
+            return
+        }
+    }
+
+    /**
+     * Home's Recently Released: each library's newest releases (also saved as that library's
+     * row), merged by date. One small request per library; one that fails is left out.
+     */
+    private suspend fun refreshReleased(server: PlexServerApi) {
+        val sections = _state.value.library.sections
+        val today = today()
+        val perSection = coroutineScope {
+            sections.map { section ->
+                async {
+                    val items = try {
+                        LibraryIndex.released(server.sectionReleased(section), today)
+                    } catch (e: IOException) {
+                        null
+                    } catch (e: JSONException) {
+                        null
+                    }
+                    section.key to items
+                }
+            }.awaitAll()
+        }.mapNotNull { (key, items) -> items?.let { key to it } }
+        if (perSection.isEmpty() && sections.isNotEmpty()) return
+        val logos = showLogos(server, perSection.flatMap { it.second })
+        val now = System.currentTimeMillis()
+        perSection.forEach { (key, items) ->
+            val row = Rows.section(Rows.SectionRow.RECENTLY_RELEASED, key)
+            rows.replaceRow(row, items.map { withLogo(it, logos) }.mapIndexed { i, item -> RowItemEntity.from(row, i, item, now) })
+        }
+        val merged = LibraryIndex.released(perSection.flatMap { it.second }, today).map { withLogo(it, logos) }
+        rows.replaceRow(Rows.RECENTLY_RELEASED, merged.mapIndexed { i, item -> RowItemEntity.from(Rows.RECENTLY_RELEASED, i, item, now) })
+        prefetchImages(server.base, merged.map { Rows.RECENTLY_RELEASED to it })
+    }
+
+    private fun today(): String = LocalDate.now().toString()
+
+    private fun withLogo(item: PlexItem, logos: Map<String, String>): PlexItem =
+        if (item.logoPath == null) item.copy(logoPath = logos[item.showKey]) else item
+
+    private fun setLibraryStatus(sectionKey: String, loading: Boolean, error: String?) =
+        _state.update {
+            val lib = it.library
+            it.copy(library = lib.copy(loading = if (loading) lib.loading + sectionKey else lib.loading - sectionKey, error = error))
+        }
+
+    /**
+     * Reads which movie and TV libraries the server has (one small request, with each normal
+     * refresh), keeps the list for the tabs, and forgets the saved titles of libraries that
+     * are gone.
+     */
+    private suspend fun refreshSections(server: PlexServerApi) {
+        val sections = try {
+            server.sections()
+        } catch (e: IOException) {
+            return
+        } catch (e: JSONException) {
+            return
+        }
+        val gone = _state.value.library.sections.map { it.key } - sections.map { it.key }.toSet()
+        gone.forEach { key -> Rows.allForSection(key).forEach { rows.deleteRow(it) } }
+        prefs.edit().putString(KEY_SECTIONS, PlexParsing.encodeSections(sections)).apply()
+        _state.update {
+            val keys = sections.map { s -> s.key }.toSet()
+            it.copy(library = it.library.copy(sections = sections), tab = it.tab?.takeIf { t -> t in keys })
+        }
     }
 
     fun onResume() {
@@ -141,8 +670,24 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun loadApps() {
         viewModelScope.launch {
             val apps = AppRepository.load(getApplication())
-            _state.update { it.copy(apps = apps) }
+            val inputs = withContext(Dispatchers.IO) { TvInputs.list(getApplication()) }
+            _state.update { it.copy(apps = apps, inputs = inputs) }
         }
+    }
+
+    fun addToTopBar(app: AppEntry) = editTopBar { TopBarApps.add(it, app.packageName) }
+
+    fun removeFromTopBar(app: AppEntry) = editTopBar { TopBarApps.remove(it, app.packageName) }
+
+    fun moveInTopBar(app: AppEntry, delta: Int) = editTopBar { TopBarApps.move(it, app.packageName, delta) }
+
+    /** Applies [change] to the top bar as shown now, and saves the result on the device. */
+    private fun editTopBar(change: (List<String>) -> List<String>) {
+        val shown = _state.value.topBarApps.map { it.packageName }
+        val next = change(shown)
+        if (next == shown && _state.value.topBarPackages != null) return
+        prefs.edit().putString(KEY_TOP_BAR, TopBarApps.encode(next)).apply()
+        _state.update { it.copy(topBarPackages = next) }
     }
 
     fun refreshPlex() {
@@ -157,17 +702,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
             try {
                 val server = api ?: connect(machineId, serverToken)
-                val (onDeck, recent) = coroutineScope {
+                val (deckItems, recentItems) = coroutineScope {
                     val a = async { server.continueWatching() }
                     val b = async { server.recentlyAdded() }
                     a.await() to b.await()
                 }
+                val logos = showLogos(server, deckItems + recentItems)
+                val onDeck = deckItems.map { withLogo(it, logos) }
+                val recent = recentItems.map { withLogo(it, logos) }
                 val now = System.currentTimeMillis()
                 rows.replaceRow(Rows.CONTINUE_WATCHING, onDeck.mapIndexed { i, item -> RowItemEntity.from(Rows.CONTINUE_WATCHING, i, item, now) })
                 rows.replaceRow(Rows.RECENTLY_ADDED, recent.mapIndexed { i, item -> RowItemEntity.from(Rows.RECENTLY_ADDED, i, item, now) })
                 status.value = Status.Online
                 lastRefresh = SystemClock.elapsedRealtime()
-                prefetchImages(server.base, onDeck + recent)
+                refreshSections(server)
+                prefetchImages(server.base, onDeck.map { Rows.CONTINUE_WATCHING to it } + recent.map { Rows.RECENTLY_ADDED to it })
+                refreshReleased(server)
             } catch (e: HttpStatusException) {
                 api = null
                 if (e.code == 401) {
@@ -187,14 +737,38 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Downloads posters and hero backgrounds to the disk cache in the background, so moving
+     * Episodes and seasons don't list their show's logo, so it is read from each show's own
+     * details: one small request per show in the rows, in parallel. Failures just mean no logo.
+     */
+    private suspend fun showLogos(server: PlexServerApi, items: List<PlexItem>): Map<String, String> = coroutineScope {
+        items.filter { it.logoPath == null }.mapNotNull { it.showKey }.distinct()
+            .map { key ->
+                async {
+                    val logo = try {
+                        server.metadata(key)?.logoPath
+                    } catch (e: IOException) {
+                        null
+                    } catch (e: JSONException) {
+                        null
+                    }
+                    key to logo
+                }
+            }
+            .mapNotNull { it.await().let { (key, logo) -> logo?.let { key to it } } }
+            .toMap()
+    }
+
+    /**
+     * Downloads card art, hero backgrounds and logos to the disk cache in the background, so moving
      * focus shows the background from local storage instead of waiting for the network.
      * Memory cache is skipped here: only what's on screen gets decoded into RAM.
      */
-    private fun prefetchImages(base: String, items: List<PlexItem>) {
+    private fun prefetchImages(base: String, items: List<Pair<String, PlexItem>>) {
         val context = getApplication<Application>()
         val loader = context.imageLoader
-        val urls = items.flatMap { listOf(PlexImages.poster(base, it.posterPath), PlexImages.backdrop(base, it.artPath)) }
+        val urls = items.flatMap { (row, item) ->
+            listOf(PlexImages.card(base, cardPath(row, item)), PlexImages.backdrop(base, item.artPath), PlexImages.logo(base, item.logoPath))
+        }
         urls.filterNotNull().distinct().forEach { url ->
             loader.enqueue(
                 ImageRequest.Builder(context)
@@ -288,6 +862,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().remove(KEY_MACHINE_ID).remove(KEY_SERVER_NAME).remove(KEY_SERVER_URI).apply()
         Http.plexAuth.clear()
         api = null
+        libraryJobs.values.forEach { it.cancel() }
+        libraryJobs.clear()
+        lastLibraryRefresh.clear()
+        sectionRowJobs.values.forEach { it.cancel() }
+        sectionRowJobs.clear()
+        lastSectionRows.clear()
+        prefs.edit().remove(KEY_SECTIONS).apply()
+        closeShow()
+        _state.update { it.copy(tab = null, library = LibraryState(hidden = it.library.hidden)) }
         status.value = Status.SignedOut
         val context = getApplication<Application>()
         viewModelScope.launch {
@@ -310,10 +893,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_MACHINE_ID = "plex_machine_id"
         const val KEY_SERVER_NAME = "plex_server_name"
         const val KEY_SERVER_URI = "plex_server_uri"
+        const val KEY_TOP_BAR = "top_bar_apps"
+        const val KEY_SECTIONS = "plex_sections"
+        const val KEY_HIDDEN_SECTIONS = "hidden_sections"
         const val SECRET_ACCOUNT_TOKEN = "plex_account_token"
         const val SECRET_SERVER_TOKEN = "plex_server_token"
 
         const val REFRESH_INTERVAL_MS = 2 * 60 * 1000L
+        const val LIBRARY_REFRESH_MS = 30 * 60 * 1000L
+        const val SEARCH_DELAY_MS = 400L
         const val POLL_INTERVAL_MS = 2_000L
         const val SIGN_IN_TIMEOUT_MS = 10 * 60 * 1000L
     }

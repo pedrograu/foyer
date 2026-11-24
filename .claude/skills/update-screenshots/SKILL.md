@@ -12,7 +12,7 @@ artwork.
 1. **Record each test in its own run.** In a single JVM, image loads in later tests can
    miss the rendered frame:
    ```bash
-   for t in home homeOffline signedOut signIn heroTransitions; do
+   for t in home homeOffline signedOut signIn movies show heroTransitions; do
      ./gradlew -q recordPaparazziDebug --tests "*ScreenshotTest.$t"
    done
    ```
@@ -29,6 +29,8 @@ artwork.
    | `homeOffline` | `docs/images/home-offline.png` |
    | `signedOut` | `docs/images/signed-out.png` |
    | `signIn` | `docs/images/sign-in.png` |
+   | `movies` | `docs/images/library.png` |
+   | `show` | `docs/images/show.png` |
 
 4. **Convert the animation** to a looping GIF (keep it under about 2 MB):
    ```bash

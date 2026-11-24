@@ -71,6 +71,10 @@ class PlexAccount(private val http: OkHttpClient, private val clientId: String) 
  */
 class PlexServerApi(private val http: OkHttpClient, baseUri: String) {
 
+    private companion object {
+        const val LIBRARY_PAGE = 100
+    }
+
     val base = baseUri.trimEnd('/')
     val host: String = base.toHttpUrl().host
 
@@ -78,10 +82,74 @@ class PlexServerApi(private val http: OkHttpClient, baseUri: String) {
 
     suspend fun recentlyAdded(): List<PlexItem> = items("/library/recentlyAdded")
 
-    private suspend fun items(path: String): List<PlexItem> {
+    /** One library's Continue Watching. */
+    suspend fun sectionContinueWatching(sectionKey: String): List<PlexItem> = items("/library/sections/$sectionKey/onDeck")
+
+    /** One library's newest additions. */
+    suspend fun sectionRecentlyAdded(sectionKey: String): List<PlexItem> = items("/library/sections/$sectionKey/recentlyAdded")
+
+    /**
+     * One library's titles by release date, newest first: movies, or episodes (by air date) for
+     * a TV library. A few more than a row holds, as several episodes of one show count once.
+     */
+    suspend fun sectionReleased(section: PlexSection): List<PlexItem> =
+        items(
+            "/library/sections/${section.key}/all", 0, 60,
+            mapOf("type" to if (section.type == "show") "4" else "1", "sort" to "originallyAvailableAt:desc"),
+        )
+
+    suspend fun sections(): List<PlexSection> {
+        val request = Request.Builder().url("$base/library/sections".toHttpUrl()).header("Accept", "application/json").get().build()
+        return PlexParsing.sections(Http.fetch(http, request))
+    }
+
+    /**
+     * Every title in a library, in pages so no single response gets huge. A page the server
+     * fails to send (500) is retried in smaller pieces; see [Paging].
+     */
+    suspend fun sectionItems(sectionKey: String): List<PlexItem> =
+        Paging.fetchAll(LIBRARY_PAGE) { start, size -> items("/library/sections/$sectionKey/all", start, size) }
+
+    /**
+     * Marks a title watched or unwatched. For a show or season this covers every episode.
+     * (Plex's own clients use these GET requests.)
+     */
+    suspend fun setWatched(ratingKey: String, watched: Boolean) {
+        val url = "$base/:/${if (watched) "scrobble" else "unscrobble"}".toHttpUrl().newBuilder()
+            .addQueryParameter("identifier", "com.plexapp.plugins.library")
+            .addQueryParameter("key", ratingKey)
+            .build()
+        Http.fetch(http, Request.Builder().url(url).get().build())
+    }
+
+    /** Movies and shows matching [query], most relevant first. */
+    suspend fun search(query: String): List<PlexItem> {
+        val url = "$base/hubs/search".toHttpUrl().newBuilder()
+            .addQueryParameter("query", query)
+            .addQueryParameter("limit", "30")
+            .build()
+        return PlexParsing.searchResults(Http.fetch(http, Request.Builder().url(url).header("Accept", "application/json").get().build()))
+    }
+
+    /** A show's own details and the episode to play next (see [PlexParsing.onDeck]). */
+    suspend fun showDetails(showKey: String): Pair<PlexItem?, PlexItem?> {
+        val url = "$base/library/metadata/$showKey".toHttpUrl().newBuilder().addQueryParameter("includeOnDeck", "1").build()
+        val json = Http.fetch(http, Request.Builder().url(url).header("Accept", "application/json").get().build())
+        return PlexParsing.items(json).firstOrNull() to PlexParsing.onDeck(json)
+    }
+
+    /** A show's seasons, or a season's episodes, in order. */
+    suspend fun children(ratingKey: String): List<PlexItem> =
+        Paging.fetchAll(LIBRARY_PAGE) { start, size -> items("/library/metadata/$ratingKey/children", start, size) }
+
+    /** One title's own details, e.g. a show's, to find its logo. */
+    suspend fun metadata(ratingKey: String): PlexItem? = items("/library/metadata/$ratingKey").firstOrNull()
+
+    private suspend fun items(path: String, start: Int = 0, size: Int = 24, params: Map<String, String> = emptyMap()): List<PlexItem> {
         val url = "$base$path".toHttpUrl().newBuilder()
-            .addQueryParameter("X-Plex-Container-Start", "0")
-            .addQueryParameter("X-Plex-Container-Size", "24")
+            .apply { params.forEach { (name, value) -> addQueryParameter(name, value) } }
+            .addQueryParameter("X-Plex-Container-Start", start.toString())
+            .addQueryParameter("X-Plex-Container-Size", size.toString())
             .build()
         val request = Request.Builder().url(url).header("Accept", "application/json").get().build()
         return PlexParsing.items(Http.fetch(http, request))
