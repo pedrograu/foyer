@@ -1,4 +1,4 @@
-package io.github.pedrograu.tvhome.data
+package io.github.pedrograu.foyer.data
 
 import android.content.Context
 import androidx.room.Dao
@@ -10,7 +10,7 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
-import io.github.pedrograu.tvhome.plex.PlexItem
+import io.github.pedrograu.foyer.plex.PlexItem
 import kotlinx.coroutines.flow.Flow
 
 /**

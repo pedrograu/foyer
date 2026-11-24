@@ -1,11 +1,11 @@
 ---
 name: update-screenshots
-description: Re-record the README screenshots and the animated GIF of the TV Home app from the real Compose code with Paparazzi. Use after any UI change, or when asked to refresh, regenerate or update the README pictures or animation.
+description: Re-record the README screenshots and the animated GIF of the Foyer app from the real Compose code with Paparazzi. Use after any UI change, or when asked to refresh, regenerate or update the README pictures or animation.
 ---
 
 # Update the README screenshots and animation
 
-Pictures come from `app/src/test/java/io/github/pedrograu/tvhome/ui/ScreenshotTest.kt`, which
+Pictures come from `app/src/test/java/io/github/pedrograu/foyer/ui/ScreenshotTest.kt`, which
 renders the real screens at 1080p TV size with invented sample data and procedurally drawn
 artwork.
 

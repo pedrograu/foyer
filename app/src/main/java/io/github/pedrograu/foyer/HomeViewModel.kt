@@ -1,4 +1,4 @@
-package io.github.pedrograu.tvhome
+package io.github.pedrograu.foyer
 
 import android.app.Application
 import android.content.Context
@@ -9,18 +9,18 @@ import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
 import coil.request.CachePolicy
 import coil.request.ImageRequest
-import io.github.pedrograu.tvhome.apps.AppEntry
-import io.github.pedrograu.tvhome.apps.AppRepository
-import io.github.pedrograu.tvhome.data.PlexCacheDb
-import io.github.pedrograu.tvhome.data.RowItemEntity
-import io.github.pedrograu.tvhome.data.Rows
-import io.github.pedrograu.tvhome.net.Http
-import io.github.pedrograu.tvhome.net.HttpStatusException
-import io.github.pedrograu.tvhome.plex.PlexAccount
-import io.github.pedrograu.tvhome.plex.PlexImages
-import io.github.pedrograu.tvhome.plex.PlexItem
-import io.github.pedrograu.tvhome.plex.PlexServerApi
-import io.github.pedrograu.tvhome.security.TokenStore
+import io.github.pedrograu.foyer.apps.AppEntry
+import io.github.pedrograu.foyer.apps.AppRepository
+import io.github.pedrograu.foyer.data.PlexCacheDb
+import io.github.pedrograu.foyer.data.RowItemEntity
+import io.github.pedrograu.foyer.data.Rows
+import io.github.pedrograu.foyer.net.Http
+import io.github.pedrograu.foyer.net.HttpStatusException
+import io.github.pedrograu.foyer.plex.PlexAccount
+import io.github.pedrograu.foyer.plex.PlexImages
+import io.github.pedrograu.foyer.plex.PlexItem
+import io.github.pedrograu.foyer.plex.PlexServerApi
+import io.github.pedrograu.foyer.security.TokenStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async

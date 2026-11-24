@@ -1,4 +1,4 @@
-# TV Home — design
+# Foyer — design
 
 ## Goals
 

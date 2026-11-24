@@ -1,6 +1,6 @@
-package io.github.pedrograu.tvhome.ui
+package io.github.pedrograu.foyer.ui
 
-import io.github.pedrograu.tvhome.plex.PlexItem
+import io.github.pedrograu.foyer.plex.PlexItem
 import java.util.Locale
 
 /** Text helpers for the hero area (pure, unit-tested). */

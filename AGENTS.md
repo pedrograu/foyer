@@ -4,21 +4,21 @@ Instructions for coding agents working in this repository.
 
 ## What this is
 
-TV Home: a small, ad-free home screen (launcher) for Android TV / Google TV, built around Plex.
+Foyer: a small, ad-free home screen (launcher) for Android TV / Google TV, built around Plex.
 Kotlin + Jetpack Compose for TV, minSdk 26. User-facing docs: [README.md](README.md).
 Architecture and security notes: [docs/DESIGN.md](docs/DESIGN.md).
 
 | Path | What |
 |---|---|
-| `app/src/main/java/io/github/pedrograu/tvhome/` | The app |
+| `app/src/main/java/io/github/pedrograu/foyer/` | The app |
 | `  plex/` | plex.tv sign-in, server API, JSON parsing, image URLs, opening titles in Plex |
 | `  data/` | Room (SQLite) cache of the Plex rows |
 | `  security/TokenStore.kt` | Keystore-encrypted token storage |
 | `  net/Http.kt` | Shared HTTP client; adds the Plex token as a header |
 | `  ui/` | Home screen (hero + rows), sign-in screen |
 | `app/src/test/` | Unit tests and Paparazzi screenshot tests |
-| `tools/tvhome.sh` | The only way to change a TV: connect, check, install, home, lock, rollback |
-| `tools/test/` | Tests for `tvhome.sh` against a simulated TV |
+| `tools/foyer.sh` | The only way to change a TV: connect, check, install, home, lock, rollback |
+| `tools/test/` | Tests for `foyer.sh` against a simulated TV |
 | `PROMPT.md` | Step-by-step install guide for agents that run on the user's computer |
 | `docs/images/` | README screenshots and animation |
 
@@ -27,7 +27,7 @@ Architecture and security notes: [docs/DESIGN.md](docs/DESIGN.md).
 ```bash
 ./gradlew testDebugUnitTest assembleDebug    # unit + screenshot tests, debug APK
 ./gradlew assembleRelease                    # R8-shrunk release build (unsigned)
-tools/test/run.sh                            # tvhome.sh against a fake TV
+tools/test/run.sh                            # foyer.sh against a fake TV
 ```
 
 The build needs JDK 17–21 and the Android SDK (platform 35) via `ANDROID_HOME` or
@@ -44,12 +44,12 @@ The build needs JDK 17–21 and the Android SDK (platform 35) via `ANDROID_HOME`
 - Keep `allowBackup="false"` and `usesCleartextTraffic="false"`.
 
 **Changing a TV**
-- Only through `tools/tvhome.sh`. Never run `pm disable-user`, `pm enable`, `pm uninstall` or
+- Only through `tools/foyer.sh`. Never run `pm disable-user`, `pm enable`, `pm uninstall` or
   `cmd role` by hand: the script records the original state and enforces the safe order.
   Disable the Google TV setup wizard before the launcher; roll back with the launcher first.
-- Never delete `~/.tvhome/`: rollback depends on it.
+- Never delete `~/.foyer/`: rollback depends on it.
 - Ask the user before each `install`, `home`, `lock` or `rollback`.
-- Changing `tvhome.sh`? Add a case to `tools/test/run.sh` (and `fake-adb.sh` if needed).
+- Changing `foyer.sh`? Add a case to `tools/test/run.sh` (and `fake-adb.sh` if needed).
 
 **App conventions**
 - Data flows **server → SQLite → screen**: a refresh writes rows to Room; the UI observes

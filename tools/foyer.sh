@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
-# TV Home device helper: install, make Home, lock, and roll back, safely and in order.
+# Foyer device helper: install, make Home, lock, and roll back, safely and in order.
 #
-#   tools/tvhome.sh connect <tv-ip>     connect over the network (accept the prompt on the TV)
-#   tools/tvhome.sh check               show the device, current Home app and what would change
-#   tools/tvhome.sh install [apk]       install or update TV Home (does not change Home)
-#   tools/tvhome.sh home                make TV Home the Home app (stock launcher stays enabled)
-#   tools/tvhome.sh lock [--yes]        disable the stock launcher so it can't take Home back
-#   tools/tvhome.sh rollback [--uninstall] [--yes]
-#                                       undo everything: stock launcher back as Home
-#   tools/tvhome.sh status              Home app and what this script has disabled
+#   tools/foyer.sh connect <tv-ip>      connect over the network (accept the prompt on the TV)
+#   tools/foyer.sh check                show the device, current Home app and what would change
+#   tools/foyer.sh install [apk]        install or update Foyer (does not change Home)
+#   tools/foyer.sh home                 make Foyer the Home app (stock launcher stays enabled)
+#   tools/foyer.sh lock [--yes]         disable the stock launcher so it can't take Home back
+#   tools/foyer.sh rollback [--uninstall] [--yes]
+#                                        undo everything: stock launcher back as Home
+#   tools/foyer.sh status               Home app and what this script has disabled
 #
-# Before changing anything, the device's original state is saved in ~/.tvhome/<device>.state
+# Before changing anything, the device's original state is saved in ~/.foyer/<device>.state
 # (original Home app, and every package disabled, in order). `rollback` reads it.
 # With several devices connected, pick one with TV=<ip>:5555.
 set -euo pipefail
 
-PKG="io.github.pedrograu.tvhome"
+PKG="io.github.pedrograu.foyer"
 GTV_LAUNCHER="com.google.android.apps.tv.launcherx"
 ATV_LAUNCHER="com.google.android.tvlauncher"
 SETUP_WIZARD="com.google.android.tungsten.setupwraith"
-STATE_DIR="${TVHOME_STATE_DIR:-$HOME/.tvhome}"
+STATE_DIR="${FOYER_STATE_DIR:-$HOME/.foyer}"
 ADB="${ADB:-adb}"
 DEFAULT_APK="$(cd "$(dirname "$0")/.." && pwd)/app/build/outputs/apk/debug/app-debug.apk"
 
@@ -106,7 +106,7 @@ state_set()  {
 }
 
 # Saves the original Home app once. Later runs never overwrite it, so rollback
-# always returns to what the TV had before TV Home.
+# always returns to what the TV had before Foyer.
 save_original_state() {
   if [[ -z "$(state_get ORIGINAL_HOME)" ]]; then
     local home; home="$(home_app)"
@@ -164,7 +164,7 @@ cmd_check() {
   say "System:        $(is_google_tv && echo 'Google TV' || echo 'Android TV')"
   say "Home app now:  ${home:-unknown}"
   say "Stock launcher: ${stock:-not found} $(disabled "$stock" 2>/dev/null && echo '(disabled)' || true)"
-  say "TV Home:       $(installed "$PKG" && echo installed || echo 'not installed')"
+  say "Foyer:         $(installed "$PKG" && echo installed || echo 'not installed')"
   (( sdk_v >= 26 )) || warn "Android 8.0 or newer is required."
   (( sdk_v >= 29 )) || warn "Android 8/9: Home must be chosen on the TV (the script can't switch it)."
   if is_google_tv && enabled "$SETUP_WIZARD"; then
@@ -188,7 +188,7 @@ cmd_install() {
   local out
   out="$(a install -r "$apk" 2>&1 || true)"
   if [[ "$out" == *Success* ]]; then
-    ok "TV Home installed. Open it from the Apps list to try it (Home is unchanged)."
+    ok "Foyer installed. Open it from the Apps list to try it (Home is unchanged)."
   elif [[ "$out" == *INSTALL_FAILED_UPDATE_INCOMPATIBLE* ]]; then
     die "This APK is signed with a different key than the installed one. Run '$0 rollback --uninstall' first (you'll need to sign in to Plex again)."
   else
@@ -198,12 +198,12 @@ cmd_install() {
 
 cmd_home() {
   require_device
-  installed "$PKG" || die "TV Home isn't installed. Run: $0 install"
+  installed "$PKG" || die "Foyer isn't installed. Run: $0 install"
   save_original_state
   set_home "$PKG"
   go_home
   if [[ "$(home_app)" == "$PKG" ]]; then
-    ok "TV Home is now the Home app. Press Home on the remote to check."
+    ok "Foyer is now the Home app. Press Home on the remote to check."
     say "If the stock home screen keeps coming back, run: $0 lock"
   else
     warn "Home is still $(home_app)."
@@ -212,7 +212,7 @@ cmd_home() {
 
 cmd_lock() {
   require_device
-  [[ "$(home_app)" == "$PKG" ]] || die "TV Home must be the Home app first. Run: $0 home"
+  [[ "$(home_app)" == "$PKG" ]] || die "Foyer must be the Home app first. Run: $0 home"
   save_original_state
   local stock; stock="$(stock_launcher)"
   [[ -n "$stock" && "$stock" != "$PKG" ]] || die "Couldn't find the stock launcher."
@@ -231,7 +231,7 @@ cmd_lock() {
   fi
   disable_pkg "$stock"
   go_home
-  [[ "$(home_app)" == "$PKG" ]] && ok "Locked: TV Home is the only Home app." || warn "Home is now $(home_app). Run: $0 rollback"
+  [[ "$(home_app)" == "$PKG" ]] && ok "Locked: Foyer is the only Home app." || warn "Home is now $(home_app). Run: $0 rollback"
 }
 
 cmd_rollback() {
@@ -255,7 +255,7 @@ cmd_rollback() {
   for pkg in $disabled_list; do enable_pkg "$pkg"; done
 
   if (( uninstall )); then
-    a uninstall "$PKG" >/dev/null 2>&1 && ok "Uninstalled TV Home" || warn "TV Home was not installed"
+    a uninstall "$PKG" >/dev/null 2>&1 && ok "Uninstalled Foyer" || warn "Foyer was not installed"
   fi
   go_home
   ok "Home app is now $(home_app)"

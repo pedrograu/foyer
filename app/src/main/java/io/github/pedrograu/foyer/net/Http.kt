@@ -1,4 +1,4 @@
-package io.github.pedrograu.tvhome.net
+package io.github.pedrograu.foyer.net
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

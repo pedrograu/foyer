@@ -1,4 +1,4 @@
-package io.github.pedrograu.tvhome.security
+package io.github.pedrograu.foyer.security
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -76,7 +76,7 @@ class TokenStore(context: Context) {
     private companion object {
         const val PREFS_NAME = "secrets"
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        const val KEY_ALIAS = "tvhome_secrets_v1"
+        const val KEY_ALIAS = "foyer_secrets_v1"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val TAG_BITS = 128
         const val SEPARATOR = ":"

@@ -1,4 +1,4 @@
-# TV Home
+# Foyer
 
 A small, ad-free home screen for Android TV and Google TV, built around Plex.
 
@@ -28,7 +28,7 @@ Status: **v0.2**, not yet tested on real hardware.
 Open this repository in an AI coding agent on your computer (for example
 [Claude Code](https://claude.com/claude-code)) and say:
 
-> Follow PROMPT.md to install TV Home on my TV.
+> Follow PROMPT.md to install Foyer on my TV.
 
 The agent walks you through it. It tells you when to press something on the TV or your phone,
 and asks before each change. [PROMPT.md](PROMPT.md) has the full instructions it follows.
@@ -43,24 +43,24 @@ In Claude Code you can also type **`/install-tv`**, and **`/rollback-tv`** to un
 3. Run, from this folder:
 
 ```bash
-tools/tvhome.sh connect 192.168.1.50         # your TV's IP; choose "Allow" on the TV
+tools/foyer.sh connect 192.168.1.50          # your TV's IP; choose "Allow" on the TV
 export TV=192.168.1.50:5555
-tools/tvhome.sh check                        # what's on the TV, and any warnings
-tools/tvhome.sh install                      # installs TV Home; your Home screen doesn't change yet
+tools/foyer.sh check                         # what's on the TV, and any warnings
+tools/foyer.sh install                       # installs Foyer; your Home screen doesn't change yet
 ```
 
-4. Open **TV Home** from the TV's Apps list, choose **Sign in to Plex**, and enter the code at
+4. Open **Foyer** from the TV's Apps list, choose **Sign in to Plex**, and enter the code at
    **plex.tv/link** on your phone. Check that everything works.
 5. Make it your Home screen:
 
 ```bash
-tools/tvhome.sh home                         # TV Home becomes the Home screen
-tools/tvhome.sh lock                         # only if the old Home screen keeps coming back
+tools/foyer.sh home                          # Foyer becomes the Home screen
+tools/foyer.sh lock                          # only if the old Home screen keeps coming back
 ```
 
 6. Turn **USB debugging** off again.
 
-The script saves your TV's original setup before changing anything (in `~/.tvhome/`), and
+The script saves your TV's original setup before changing anything (in `~/.foyer/`), and
 does every step in the safe order for your system.
 
 ## Undo
@@ -68,22 +68,22 @@ does every step in the safe order for your system.
 **With the computer**, one command puts everything back as it was:
 
 ```bash
-tools/tvhome.sh rollback                     # original Home screen back; TV Home stays installed
-tools/tvhome.sh rollback --uninstall         # same, and removes TV Home
+tools/foyer.sh rollback                      # original Home screen back; Foyer stays installed
+tools/foyer.sh rollback --uninstall          # same, and removes Foyer
 ```
 
 It re-enables everything `lock` disabled (stock launcher first) and makes your original Home
 app the Home screen again. USB debugging must be on.
 
-**Without a computer**, using the TV's own Settings. You can open Settings from TV Home's
+**Without a computer**, using the TV's own Settings. You can open Settings from Foyer's
 Settings button or the remote's settings button.
 
-- **If you didn't run `lock`**: Settings → Apps → TV Home → **Uninstall**. The TV goes back to
+- **If you didn't run `lock`**: Settings → Apps → Foyer → **Uninstall**. The TV goes back to
   its own Home screen.
 - **If you ran `lock`**: first Settings → Apps → See all apps → **Show system apps** → *Google TV
-  Home* (or *Android TV Home*) → **Enable**. Only then uninstall TV Home. On Google TV, also
+  Home* (or *Android TV Home*) → **Enable**. Only then uninstall Foyer. On Google TV, also
   re-enable the setup wizard the same way, after the Home app. Its name in the list varies;
-  `tools/tvhome.sh status` shows the package (`com.google.android.tungsten.setupwraith`).
+  `tools/foyer.sh status` shows the package (`com.google.android.tungsten.setupwraith`).
 
 ## Screens
 
@@ -102,7 +102,7 @@ The pictures are rendered from the app's real code. Titles and artwork are sampl
   provides them through `*.plex.direct` addresses. If your router blocks those ("DNS
   rebinding protection"), allow `plex.direct` in its settings.
 - **Signing out** ("Sign out of Plex" on the home screen) deletes the tokens, the saved rows and
-  the cached images from the TV. To also revoke access on Plex's side, remove "TV Home" at
+  the cached images from the TV. To also revoke access on Plex's side, remove "Foyer" at
   plex.tv → Account → Authorized Devices.
 - **Light on memory**: rows are saved in a small database and images are pre-downloaded and kept
   small, so it stays quick on 1–2 GB devices. Details in [docs/DESIGN.md](docs/DESIGN.md).
@@ -113,7 +113,7 @@ Requirements: JDK 17–21 and the Android SDK, platform 35.
 
 ```bash
 ./gradlew testDebugUnitTest assembleDebug    # app tests + APK in app/build/outputs/apk/debug/
-tools/test/run.sh                            # tests tools/tvhome.sh against a simulated TV
+tools/test/run.sh                            # tests tools/foyer.sh against a simulated TV
 ```
 
 Screenshots and the animation come from `ScreenshotTest`

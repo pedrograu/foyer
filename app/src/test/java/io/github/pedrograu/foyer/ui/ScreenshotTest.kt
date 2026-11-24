@@ -1,4 +1,4 @@
-package io.github.pedrograu.tvhome.ui
+package io.github.pedrograu.foyer.ui
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -27,12 +27,12 @@ import coil.request.ImageResult
 import coil.request.SuccessResult
 import com.android.resources.Density
 import com.android.resources.ScreenOrientation
-import io.github.pedrograu.tvhome.HomeState
-import io.github.pedrograu.tvhome.PlexState
-import io.github.pedrograu.tvhome.Poster
-import io.github.pedrograu.tvhome.SignInState
-import io.github.pedrograu.tvhome.apps.AppEntry
-import io.github.pedrograu.tvhome.plex.PlexItem
+import io.github.pedrograu.foyer.HomeState
+import io.github.pedrograu.foyer.PlexState
+import io.github.pedrograu.foyer.Poster
+import io.github.pedrograu.foyer.SignInState
+import io.github.pedrograu.foyer.apps.AppEntry
+import io.github.pedrograu.foyer.plex.PlexItem
 import coil.memory.MemoryCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

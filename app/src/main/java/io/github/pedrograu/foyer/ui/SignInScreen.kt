@@ -1,4 +1,4 @@
-package io.github.pedrograu.tvhome.ui
+package io.github.pedrograu.foyer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
 import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
-import io.github.pedrograu.tvhome.SignInState
+import io.github.pedrograu.foyer.SignInState
 
 /**
  * plex.tv/link sign-in: the TV shows a short code, the user approves it on their phone.

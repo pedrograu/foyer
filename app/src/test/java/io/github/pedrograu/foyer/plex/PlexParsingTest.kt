@@ -1,4 +1,4 @@
-package io.github.pedrograu.tvhome.plex
+package io.github.pedrograu.foyer.plex
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

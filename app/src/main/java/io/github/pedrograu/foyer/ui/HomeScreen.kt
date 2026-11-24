@@ -1,4 +1,4 @@
-package io.github.pedrograu.tvhome.ui
+package io.github.pedrograu.foyer.ui
 
 import android.text.format.DateFormat
 import androidx.compose.animation.Crossfade
@@ -52,11 +52,11 @@ import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import io.github.pedrograu.tvhome.HomeState
-import io.github.pedrograu.tvhome.PlexState
-import io.github.pedrograu.tvhome.Poster
-import io.github.pedrograu.tvhome.apps.AppEntry
-import io.github.pedrograu.tvhome.plex.PlexImages
+import io.github.pedrograu.foyer.HomeState
+import io.github.pedrograu.foyer.PlexState
+import io.github.pedrograu.foyer.Poster
+import io.github.pedrograu.foyer.apps.AppEntry
+import io.github.pedrograu.foyer.plex.PlexImages
 import kotlinx.coroutines.delay
 import java.util.Date
 

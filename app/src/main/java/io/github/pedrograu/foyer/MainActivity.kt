@@ -1,4 +1,4 @@
-package io.github.pedrograu.tvhome
+package io.github.pedrograu.foyer
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -13,10 +13,10 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
-import io.github.pedrograu.tvhome.plex.PlexIntents
-import io.github.pedrograu.tvhome.ui.HomeActions
-import io.github.pedrograu.tvhome.ui.HomeScreen
-import io.github.pedrograu.tvhome.ui.SignInScreen
+import io.github.pedrograu.foyer.plex.PlexIntents
+import io.github.pedrograu.foyer.ui.HomeActions
+import io.github.pedrograu.foyer.ui.HomeScreen
+import io.github.pedrograu.foyer.ui.SignInScreen
 
 class MainActivity : ComponentActivity() {
 

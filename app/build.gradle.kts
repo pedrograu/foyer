@@ -8,11 +8,11 @@ plugins {
 }
 
 android {
-    namespace = "io.github.pedrograu.tvhome"
+    namespace = "io.github.pedrograu.foyer"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "io.github.pedrograu.tvhome"
+        applicationId = "io.github.pedrograu.foyer"
         minSdk = 26
         targetSdk = 34
         versionCode = 2

@@ -1,9 +1,9 @@
 ---
 name: install-tv
-description: Install TV Home on the user's Android TV or Google TV and make it the Home screen, guiding them step by step. Use when the user wants to install, set up, or try TV Home on a TV or streaming box.
+description: Install Foyer on the user's Android TV or Google TV and make it the Home screen, guiding them step by step. Use when the user wants to install, set up, or try Foyer on a TV or streaming box.
 ---
 
-# Install TV Home on a TV
+# Install Foyer on a TV
 
 Follow [PROMPT.md](../../../PROMPT.md) from the start. It is the single source of truth for the
 install steps, the points where the user has to act on the TV or phone, and the rules.
@@ -17,5 +17,5 @@ Before starting:
 3. If the user gave an IP address in their message, use it. Otherwise ask for it at the connect
    step.
 
-Throughout: every change to the TV goes through `tools/tvhome.sh`, ask before each change, and
+Throughout: every change to the TV goes through `tools/foyer.sh`, ask before each change, and
 if anything looks wrong, use the `rollback-tv` skill.

@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "tv-home"
+rootProject.name = "foyer"
 include(":app")

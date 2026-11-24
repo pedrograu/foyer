@@ -1,8 +1,8 @@
-package io.github.pedrograu.tvhome.plex
+package io.github.pedrograu.foyer.plex
 
 import android.os.Build
-import io.github.pedrograu.tvhome.BuildConfig
-import io.github.pedrograu.tvhome.net.Http
+import io.github.pedrograu.foyer.BuildConfig
+import io.github.pedrograu.foyer.net.Http
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -57,7 +57,7 @@ class PlexAccount(private val http: OkHttpClient, private val clientId: String) 
         Request.Builder()
             .url(url)
             .header("Accept", "application/json")
-            .header("X-Plex-Product", "TV Home")
+            .header("X-Plex-Product", "Foyer")
             .header("X-Plex-Version", BuildConfig.VERSION_NAME)
             .header("X-Plex-Client-Identifier", clientId)
             .header("X-Plex-Platform", "Android")
@@ -66,7 +66,7 @@ class PlexAccount(private val http: OkHttpClient, private val clientId: String) 
 }
 
 /**
- * Plex Media Server API. The token is added by [io.github.pedrograu.tvhome.net.PlexAuthInterceptor],
+ * Plex Media Server API. The token is added by [io.github.pedrograu.foyer.net.PlexAuthInterceptor],
  * which must be configured for this server's host before use.
  */
 class PlexServerApi(private val http: OkHttpClient, baseUri: String) {

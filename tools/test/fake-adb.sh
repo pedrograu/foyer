@@ -12,7 +12,7 @@ is_dis()   { grep -qx "$1" "$D/disabled" 2>/dev/null; }
 case "${1:-}" in
   connect) echo "connected to $2"; exit 0 ;;
   get-state) echo device; exit 0 ;;
-  install) echo "io.github.pedrograu.tvhome" >> "$D/installed"; echo "install $3" >> "$D/log"; echo Success; exit 0 ;;
+  install) echo "io.github.pedrograu.foyer" >> "$D/installed"; echo "install $3" >> "$D/log"; echo Success; exit 0 ;;
   uninstall) grep -vx "$2" "$D/installed" > "$D/i.tmp" || true; mv "$D/i.tmp" "$D/installed"; echo "uninstall $2" >> "$D/log"; echo Success; exit 0 ;;
   shell) shift ;;
   *) echo "fake adb: unsupported $*" >&2; exit 1 ;;

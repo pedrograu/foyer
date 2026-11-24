@@ -1,4 +1,4 @@
-package io.github.pedrograu.tvhome.plex
+package io.github.pedrograu.foyer.plex
 
 import android.content.ActivityNotFoundException
 import android.content.Context

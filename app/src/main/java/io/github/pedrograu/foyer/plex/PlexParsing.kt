@@ -1,4 +1,4 @@
-package io.github.pedrograu.tvhome.plex
+package io.github.pedrograu.foyer.plex
 
 import org.json.JSONArray
 import org.json.JSONObject

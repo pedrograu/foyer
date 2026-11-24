@@ -1,4 +1,4 @@
-package io.github.pedrograu.tvhome.apps
+package io.github.pedrograu.foyer.apps
 
 import android.content.Context
 import android.content.Intent
@@ -6,7 +6,7 @@ import android.graphics.drawable.Drawable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
-import io.github.pedrograu.tvhome.plex.PlexIntents
+import io.github.pedrograu.foyer.plex.PlexIntents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

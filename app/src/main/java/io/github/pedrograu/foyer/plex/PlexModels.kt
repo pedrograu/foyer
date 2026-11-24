@@ -1,4 +1,4 @@
-package io.github.pedrograu.tvhome.plex
+package io.github.pedrograu.foyer.plex
 
 /** A sign-in PIN from plex.tv. The user types [code] at plex.tv/link. */
 data class PlexPin(val id: Long, val code: String)

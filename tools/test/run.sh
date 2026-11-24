@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Tests tools/tvhome.sh against a simulated TV (tools/test/fake-adb.sh). Run: tools/test/run.sh
+# Tests tools/foyer.sh against a simulated TV (tools/test/fake-adb.sh). Run: tools/test/run.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SCRIPT="$HERE/../tvhome.sh"
+SCRIPT="$HERE/../foyer.sh"
 FAILS=0
 
 setup() {  # $1 = wifi owner
   export FAKE_TV; FAKE_TV="$(mktemp -d)"
-  export TVHOME_STATE_DIR="$FAKE_TV/state" ADB="$HERE/fake-adb.sh"
+  export FOYER_STATE_DIR="$FAKE_TV/state" ADB="$HERE/fake-adb.sh"
   printf '%s\n' com.google.android.apps.tv.launcherx com.google.android.tungsten.setupwraith com.plexapp.android > "$FAKE_TV/installed"
   : > "$FAKE_TV/disabled"; : > "$FAKE_TV/log"
   echo 34 > "$FAKE_TV/sdk"
@@ -24,19 +24,19 @@ echo "Full cycle on Google TV: install → home → lock → rollback"
 setup
 run install "$FAKE_TV/app.apk"
 expect "install keeps the stock Home"          '[[ $(cat $FAKE_TV/home) == com.google.android.apps.tv.launcherx ]]'
-expect "original Home saved before changes"    'grep -q "ORIGINAL_HOME=com.google.android.apps.tv.launcherx" $TVHOME_STATE_DIR/FAKE123.state'
+expect "original Home saved before changes"    'grep -q "ORIGINAL_HOME=com.google.android.apps.tv.launcherx" $FOYER_STATE_DIR/FAKE123.state'
 run home
-expect "home makes TV Home the Home app"       '[[ $(cat $FAKE_TV/home) == io.github.pedrograu.tvhome ]]'
+expect "home makes Foyer the Home app"         '[[ $(cat $FAKE_TV/home) == io.github.pedrograu.foyer ]]'
 run lock --yes
 expect "lock disables wizard, then launcher"   'diff <(grep ^disable $FAKE_TV/log) <(printf "disable com.google.android.tungsten.setupwraith\ndisable com.google.android.apps.tv.launcherx\n") >/dev/null'
 expect "no crash-loop ordering"                '! grep -q CRASH-LOOP $FAKE_TV/log'
-expect "disabled packages recorded in order"   'grep -q "DISABLED=com.google.android.tungsten.setupwraith com.google.android.apps.tv.launcherx" $TVHOME_STATE_DIR/FAKE123.state'
+expect "disabled packages recorded in order"   'grep -q "DISABLED=com.google.android.tungsten.setupwraith com.google.android.apps.tv.launcherx" $FOYER_STATE_DIR/FAKE123.state'
 run rollback --yes
 expect "rollback re-enables launcher first"    '[[ $(grep ^enable $FAKE_TV/log | head -1) == "enable com.google.android.apps.tv.launcherx" ]]'
 expect "rollback restores stock Home"          '[[ $(cat $FAKE_TV/home) == com.google.android.apps.tv.launcherx ]]'
 expect "rollback re-enables setup wizard"      '! grep -q setupwraith $FAKE_TV/disabled'
 expect "nothing left disabled"                 '[[ ! -s $FAKE_TV/disabled ]]'
-expect "TV Home still installed"               'grep -qx io.github.pedrograu.tvhome $FAKE_TV/installed'
+expect "Foyer still installed"                 'grep -qx io.github.pedrograu.foyer $FAKE_TV/installed'
 
 echo "Lock refuses when Wi-Fi belongs to the setup wizard"
 setup com.google.android.tungsten.setupwraith
@@ -45,7 +45,7 @@ run lock --yes || true
 expect "nothing disabled"                      '! grep -q ^disable $FAKE_TV/log'
 expect "explains the Wi-Fi problem"            'grep -q "Wi-Fi network belongs to the setup wizard" $FAKE_TV/out'
 
-echo "Lock refuses unless TV Home is Home"
+echo "Lock refuses unless Foyer is Home"
 setup
 run install "$FAKE_TV/app.apk"
 run lock --yes || true
@@ -54,10 +54,16 @@ expect "nothing disabled"                      '! grep -q ^disable $FAKE_TV/log'
 echo "Rollback --uninstall, and repeated runs keep the original Home"
 setup
 run install "$FAKE_TV/app.apk"; run home; run home; run install "$FAKE_TV/app.apk"
-expect "original Home not overwritten"         'grep -q "ORIGINAL_HOME=com.google.android.apps.tv.launcherx" $TVHOME_STATE_DIR/FAKE123.state'
+expect "original Home not overwritten"         'grep -q "ORIGINAL_HOME=com.google.android.apps.tv.launcherx" $FOYER_STATE_DIR/FAKE123.state'
 run lock --yes; run rollback --uninstall --yes
-expect "TV Home uninstalled"                   '! grep -qx io.github.pedrograu.tvhome $FAKE_TV/installed'
+expect "Foyer uninstalled"                     '! grep -qx io.github.pedrograu.foyer $FAKE_TV/installed'
 expect "stock Home restored"                   '[[ $(cat $FAKE_TV/home) == com.google.android.apps.tv.launcherx ]]'
+
+echo "State is saved in ~/.foyer by default"
+setup
+unset FOYER_STATE_DIR
+HOME="$FAKE_TV/home-dir" run install "$FAKE_TV/app.apk"
+expect "state file under ~/.foyer"             '[[ -f $FAKE_TV/home-dir/.foyer/FAKE123.state ]]'
 
 echo "Classic Android TV (no setup wizard)"
 setup

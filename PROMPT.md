@@ -1,8 +1,8 @@
-# Install TV Home on my TV
+# Install Foyer on my TV
 
 You are a coding agent running on the user's computer, inside this repository. Your job: install
-TV Home on the user's Android TV or Google TV and make it the Home screen, safely and
-reversibly. Use `tools/tvhome.sh` for every change to the TV. It saves the TV's original state
+Foyer on the user's Android TV or Google TV and make it the Home screen, safely and
+reversibly. Use `tools/foyer.sh` for every change to the TV. It saves the TV's original state
 first and knows the safe order. Never run `pm disable-user`, `pm uninstall` or role commands
 yourself.
 
@@ -16,11 +16,11 @@ points, stop, say exactly what to do, and wait for them to confirm.
   will do and how to undo it.
 - **Stop and roll back** if anything looks wrong: the TV loses network, Home shows a blank or
   crashing screen, or a command fails in a way you don't understand. Run
-  `tools/tvhome.sh rollback --yes` and explain what happened.
+  `tools/foyer.sh rollback --yes` and explain what happened.
 - **Never handle the Plex token or password.** Plex sign-in happens on the TV, with a code the
   user enters at plex.tv/link on their phone. Don't ask for credentials, and don't read the app's
   data.
-- Keep `~/.tvhome/` intact. It holds the saved original state that `rollback` needs.
+- Keep `~/.foyer/` intact. It holds the saved original state that `rollback` needs.
 - On Windows, run the script from Git Bash or WSL. If neither is available, run the equivalent
   `adb` commands by hand, following the script's order exactly.
 
@@ -51,14 +51,14 @@ Menu names vary a little between brands. Ask for the IP address.
 ### 3. Connect and check
 
 ```bash
-tools/tvhome.sh connect <tv-ip>
+tools/foyer.sh connect <tv-ip>
 ```
 
 Tell the user to choose **Allow** on the TV's "Allow USB debugging?" prompt (and tick "Always
 allow from this computer"). Then use `TV=<tv-ip>:5555` for every following command:
 
 ```bash
-TV=<tv-ip>:5555 tools/tvhome.sh check
+TV=<tv-ip>:5555 tools/foyer.sh check
 ```
 
 Read the output to the user in plain words. Stop if Android is older than 8.0. If it warns
@@ -69,15 +69,15 @@ This matters before step 6.
 ### 4. Install and try it, without changing Home
 
 ```bash
-TV=<tv-ip>:5555 tools/tvhome.sh install [path/to/app.apk]
+TV=<tv-ip>:5555 tools/foyer.sh install [path/to/app.apk]
 ```
 
-Ask the user to open **TV Home** from the TV's Apps list. Have them:
+Ask the user to open **Foyer** from the TV's Apps list. Have them:
 
 1. Select **Sign in to Plex**, go to **plex.tv/link** on their phone and enter the code shown.
 2. Check that Continue Watching and Recently Added appear with posters, and that the
    background changes as they move between titles.
-3. Select a title and check that it opens in Plex, and that pressing Back returns to TV Home.
+3. Select a title and check that it opens in Plex, and that pressing Back returns to Foyer.
 
 If something doesn't work, stop here and report it. Home hasn't changed, and nothing
 needs undoing beyond `rollback --uninstall` if they don't want the app.
@@ -85,25 +85,25 @@ needs undoing beyond `rollback --uninstall` if they don't want the app.
 ### 5. Make it the Home screen
 
 ```bash
-TV=<tv-ip>:5555 tools/tvhome.sh home
+TV=<tv-ip>:5555 tools/foyer.sh home
 ```
 
 Ask the user to press **Home** on the remote several times, and to open and close a few apps.
-If TV Home always comes back, you're done: skip step 6.
+If Foyer always comes back, you're done: skip step 6.
 
-On Android 8 or 9, the script can't switch Home. Tell the user to press Home and choose TV Home,
+On Android 8 or 9, the script can't switch Home. Tell the user to press Home and choose Foyer,
 or to set it in Settings → Apps → Default apps → Home app.
 
 ### 6. Lock it (only if the stock home screen keeps coming back)
 
 ```bash
-TV=<tv-ip>:5555 tools/tvhome.sh lock
+TV=<tv-ip>:5555 tools/foyer.sh lock
 ```
 
 This disables the stock launcher. On Google TV it first disables the setup wizard, because
 the reverse order can crash-loop the TV. The script refuses if the Wi-Fi network belongs to
 the setup wizard (see step 3). After it runs, have the user press Home a few times and restart
-the TV once (hold the power button → Restart), and confirm TV Home comes back.
+the TV once (hold the power button → Restart), and confirm Foyer comes back.
 
 ### 7. Finish
 
@@ -113,8 +113,8 @@ the TV once (hold the power button → Restart), and confirm TV Home comes back.
 ## Undo (rollback)
 
 ```bash
-TV=<tv-ip>:5555 tools/tvhome.sh rollback             # stock Home back, TV Home stays installed
-TV=<tv-ip>:5555 tools/tvhome.sh rollback --uninstall # also remove TV Home
+TV=<tv-ip>:5555 tools/foyer.sh rollback             # stock Home back, Foyer stays installed
+TV=<tv-ip>:5555 tools/foyer.sh rollback --uninstall # also remove Foyer
 ```
 
 Rollback re-enables everything the script disabled, stock launcher first, and makes the
