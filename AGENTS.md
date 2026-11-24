@@ -35,6 +35,14 @@ The build needs JDK 17–21 and the Android SDK (platform 35) via `ANDROID_HOME`
 
 ## Rules
 
+**Git: trunk-based**
+- `main` is the only long-lived branch. Commit small, complete changes straight to `main`
+  and push them; don't keep feature branches.
+- If a branch is unavoidable, keep it short-lived: merge it into `main` the same day and
+  delete it.
+- Keep `main` releasable: run the relevant tests before every push. Hide unfinished
+  features behind a switch rather than holding them on a branch.
+
 **Security**
 - Never log, print, display, commit or put in a URL a Plex token. Tokens live only in
   `TokenStore`, and reach the server only as an `X-Plex-Token` header added by
