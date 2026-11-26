@@ -7,7 +7,7 @@ FAILS=0
 
 setup() {  # $1 = wifi owner
   export FAKE_TV; FAKE_TV="$(mktemp -d)"
-  export FOYER_STATE_DIR="$FAKE_TV/state" ADB="$HERE/fake-adb.sh"
+  export FOYER_STATE_DIR="$FAKE_TV/state" FOYER_OLD_STATE_DIR="$FAKE_TV/old-state" ADB="$HERE/fake-adb.sh"
   printf '%s\n' com.google.android.apps.tv.launcherx com.google.android.tungsten.setupwraith com.plexapp.android > "$FAKE_TV/installed"
   : > "$FAKE_TV/disabled"; : > "$FAKE_TV/log"
   echo 34 > "$FAKE_TV/sdk"
@@ -92,6 +92,37 @@ run check
 expect "check works and shows the Home app"     'grep -q "Home app now:  com.google.android.apps.tv.launcherx" $FAKE_TV/out'
 run install "$FAKE_TV/app.apk"
 expect "original Home saved from resolver"      'grep -q "ORIGINAL_HOME=com.google.android.apps.tv.launcherx" $FOYER_STATE_DIR/FAKE123.state'
+
+echo "Moving from TV Home (the old name) to Foyer, with the stock launcher disabled"
+setup
+printf '%s\n' com.google.android.tvlauncher com.plexapp.android io.github.pedrograu.tvhome > "$FAKE_TV/installed"
+echo com.google.android.tvlauncher > "$FAKE_TV/disabled"
+echo io.github.pedrograu.tvhome > "$FAKE_TV/home"
+mkdir -p "$FOYER_OLD_STATE_DIR"
+printf 'ORIGINAL_HOME=com.google.android.tvlauncher\nDISABLED=com.google.android.tvlauncher\n' > "$FOYER_OLD_STATE_DIR/FAKE123.state"
+run install "$FAKE_TV/app.apk"
+expect "old state adopted, launcher still recorded" 'grep -q "DISABLED=com.google.android.tvlauncher" $FOYER_STATE_DIR/FAKE123.state && grep -q "ORIGINAL_HOME=com.google.android.tvlauncher" $FOYER_STATE_DIR/FAKE123.state'
+expect "old state file left in place"          '[[ -f $FOYER_OLD_STATE_DIR/FAKE123.state ]]'
+run remove-old --yes || true
+expect "remove-old refuses while TV Home is Home" 'grep -qx io.github.pedrograu.tvhome $FAKE_TV/installed && ! grep -q ^uninstall $FAKE_TV/log'
+run home
+run remove-old --yes
+expect "remove-old uninstalls TV Home"         '! grep -qx io.github.pedrograu.tvhome $FAKE_TV/installed'
+expect "Foyer stays installed and Home"        'grep -qx io.github.pedrograu.foyer $FAKE_TV/installed && [[ $(cat $FAKE_TV/home) == io.github.pedrograu.foyer ]]'
+expect "launcher left disabled"                'grep -qx com.google.android.tvlauncher $FAKE_TV/disabled'
+run remove-old --yes
+expect "running it again is harmless"          'grep -q "Nothing to remove" $FAKE_TV/out'
+run rollback --yes
+expect "rollback brings back the stock launcher" '[[ $(cat $FAKE_TV/home) == com.google.android.tvlauncher ]] && [[ ! -s $FAKE_TV/disabled ]]'
+
+echo "remove-old never leaves rollback pointing at TV Home"
+setup
+printf '%s\n' com.google.android.tvlauncher io.github.pedrograu.tvhome > "$FAKE_TV/installed"
+echo io.github.pedrograu.tvhome > "$FAKE_TV/home"
+mkdir -p "$FOYER_OLD_STATE_DIR"
+echo ORIGINAL_HOME=io.github.pedrograu.tvhome > "$FOYER_OLD_STATE_DIR/FAKE123.state"
+run install "$FAKE_TV/app.apk"; run home; run remove-old --yes
+expect "original Home is the stock launcher"   'grep -q "ORIGINAL_HOME=com.google.android.tvlauncher" $FOYER_STATE_DIR/FAKE123.state'
 
 echo
 if (( FAILS )); then echo "$FAILS check(s) failed"; exit 1; else echo "All checks passed"; fi

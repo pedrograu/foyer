@@ -9,6 +9,7 @@
 #   tools/foyer.sh rollback [--uninstall] [--yes]
 #                                        undo everything: stock launcher back as Home
 #   tools/foyer.sh status               Home app and what this script has disabled
+#   tools/foyer.sh remove-old [--yes]   uninstall TV Home, Foyer's old name (Foyer must be Home)
 #
 # Before changing anything, the device's original state is saved in ~/.foyer/<device>.state
 # (original Home app, and every package disabled, in order). `rollback` reads it.
@@ -16,10 +17,13 @@
 set -euo pipefail
 
 PKG="io.github.pedrograu.foyer"
+# Foyer was called TV Home, with this package and state in ~/.tvhome; it is a separate app to Android.
+OLD_PKG="io.github.pedrograu.tvhome"
 GTV_LAUNCHER="com.google.android.apps.tv.launcherx"
 ATV_LAUNCHER="com.google.android.tvlauncher"
 SETUP_WIZARD="com.google.android.tungsten.setupwraith"
 STATE_DIR="${FOYER_STATE_DIR:-$HOME/.foyer}"
+OLD_STATE_DIR="${FOYER_OLD_STATE_DIR:-$HOME/.tvhome}"
 ADB="${ADB:-adb}"
 # The optimized (release) build is much faster on TV hardware; the debug build is a fallback.
 APK_DIR="${FOYER_APK_DIR:-$(cd "$(dirname "$0")/.." && pwd)/app/build/outputs/apk}"
@@ -118,9 +122,20 @@ state_set()  {
   mv "$f.tmp" "$f"
 }
 
+# State saved under the old name still describes this TV (e.g. a launcher it disabled):
+# copy it once. It is copied, never moved, so the old file stays as it was.
+adopt_old_state() {
+  local f old; f="$(state_file)"; old="$OLD_STATE_DIR/$(device_id).state"
+  if [[ ! -f "$f" && -f "$old" ]]; then
+    mkdir -p "$STATE_DIR"; cp "$old" "$f"
+    ok "Copied this TV's saved state from $old"
+  fi
+}
+
 # Saves the original Home app once. Later runs never overwrite it, so rollback
 # always returns to what the TV had before Foyer.
 save_original_state() {
+  adopt_old_state
   if [[ -z "$(state_get ORIGINAL_HOME)" ]]; then
     local home; home="$(home_app)"
     [[ "$home" == "$PKG" || -z "$home" ]] && home="$(stock_launcher)"
@@ -276,6 +291,28 @@ cmd_rollback() {
   say "Done. Remember to turn USB debugging off when you're finished."
 }
 
+cmd_remove_old() {
+  require_device
+  installed "$OLD_PKG" || { ok "TV Home ($OLD_PKG) isn't installed. Nothing to remove."; return 0; }
+  installed "$PKG" || die "Foyer isn't installed. Run: $0 install, then $0 home"
+  # Removing the Home app would leave the TV without one if the stock launcher is disabled.
+  [[ "$(home_app)" == "$PKG" ]] || die "Foyer must be the Home app first. Run: $0 home"
+  save_original_state
+  # Rollback must never return to an app that is gone.
+  if [[ "$(state_get ORIGINAL_HOME)" == "$OLD_PKG" ]]; then
+    local stock; stock="$(stock_launcher)"
+    [[ -n "$stock" && "$stock" != "$OLD_PKG" ]] || die "Couldn't find the stock launcher to roll back to."
+    state_set ORIGINAL_HOME "$stock"
+  fi
+
+  say "This uninstalls TV Home ($OLD_PKG), Foyer's old name. Its Plex sign-in and settings go with it."
+  confirm "Continue?" || die "Cancelled. Nothing changed."
+  a uninstall "$OLD_PKG" >/dev/null 2>&1 || true
+  installed "$OLD_PKG" && die "Could not uninstall $OLD_PKG"
+  ok "Uninstalled TV Home"
+  go_home
+}
+
 cmd_status() {
   require_device
   say "Home app:  $(home_app)"
@@ -297,7 +334,8 @@ main() {
     lock)     cmd_lock ;;
     rollback) cmd_rollback "${args[@]+"${args[@]}"}" ;;
     status)   cmd_status ;;
-    *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+    remove-old) cmd_remove_old ;;
+    *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
   esac
 }
 
