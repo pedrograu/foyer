@@ -13,6 +13,7 @@ Architecture and security notes: [docs/DESIGN.md](docs/DESIGN.md).
 | `app/src/main/java/io/github/pedrograu/foyer/` | The app |
 | `  plex/` | plex.tv sign-in, server API, JSON parsing, image URLs, opening titles in Plex |
 | `  data/` | Room (SQLite) cache of the Plex rows |
+| `  weather/` | Weather by the clock: Open-Meteo, place guessed by ipapi.co or chosen in settings |
 | `  security/TokenStore.kt` | Keystore-encrypted token storage |
 | `  net/Http.kt` | Shared HTTP client; adds the Plex token as a header |
 | `  ui/` | Home screen (hero + rows), sign-in screen |

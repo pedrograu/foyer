@@ -130,6 +130,35 @@ adding one more source and one more row, without changing the rest.
 - Wide cards show the title's **logo** when it has one, decoded small (240×68 px) from the
   same file as the hero's.
 
+## Weather
+
+- The top bar shows the weather now by the clock: a drawn icon (`ui/WeatherIcon.kt`: clear, partly
+  cloudy, cloudy, fog, rain, snow, storm, by day or night) and the temperature, in °F in the
+  countries that use it, otherwise °C. It comes from [Open-Meteo](https://open-meteo.com)
+  (`weather/Weather.kt`): free, no account or key, over HTTPS.
+- **Where**: Foyer settings → Weather lets you type a city (Open-Meteo's place search) and pick
+  it. Until then, or after choosing "Automatic", the place is guessed once from the TV's
+  internet address by [ipapi.co](https://ipapi.co) and saved. Android TVs rarely have a location
+  service, and a location permission would be one more thing to grant.
+- **What each service gets**: ipapi.co sees the TV's internet address (that is what it
+  locates); Open-Meteo gets the place's coordinates, rounded to about 100 m, or the typed city
+  name. No Plex token or account detail goes to either: `PlexAuthInterceptor` only adds the
+  token for the Plex server's host.
+- **Forecast panel** (`ui/WeatherForecast.kt`): clicking the weather opens the sky now with an
+  animated icon, a bar chart of the next 24 hours (bar height = chance of rain; bright bars =
+  rain expected), and the next 7 days (icon, high / low, chance and amount of rain; inches
+  where °F is used). It comes in the same Open-Meteo request (`daily` + `hourly`), so it opens
+  at once and offline. Hours and days already past are dropped (`WeatherNow.upcoming`, given
+  the time rather than reading the clock, so its tests don't depend on the date).
+- **Animation only in the panel**: rain falls, snow drifts, rays turn, clouds drift, lightning
+  flashes, in a 2.4 s loop that matches at both ends. The icon by the clock stays still: a
+  moving icon on the home screen would pull the eye from the artwork and redraw the screen
+  continuously on weak TVs.
+- Read when Foyer starts and at most every 30 minutes after (on resume). The place and the
+  last reading are saved in preferences, so the weather shows at once on the next start; a
+  reading older than 3 hours isn't shown. Failures keep the last reading and show nothing
+  else: the weather is a nicety, never an error on screen.
+
 ## Performance on TV hardware
 
 - Install the **release** build (`./gradlew assembleRelease`; `foyer.sh install` picks it).

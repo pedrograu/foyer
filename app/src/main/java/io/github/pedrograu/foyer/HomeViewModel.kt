@@ -19,6 +19,10 @@ import io.github.pedrograu.foyer.data.RowItemEntity
 import io.github.pedrograu.foyer.data.Rows
 import io.github.pedrograu.foyer.data.ShowPageCleanup
 import io.github.pedrograu.foyer.net.Http
+import io.github.pedrograu.foyer.weather.WeatherApi
+import io.github.pedrograu.foyer.weather.WeatherNow
+import io.github.pedrograu.foyer.weather.WeatherParsing
+import io.github.pedrograu.foyer.weather.WeatherPlace
 import io.github.pedrograu.foyer.net.HttpStatusException
 import io.github.pedrograu.foyer.plex.PlexAccount
 import io.github.pedrograu.foyer.plex.PlexImages
@@ -51,6 +55,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONException
 import java.io.IOException
+import java.util.Locale
 import java.util.UUID
 
 /** One library's titles for its tab: its rows, then every title A–Z. */
@@ -78,6 +83,14 @@ data class LibraryState(
 ) {
     val visible: List<PlexSection> get() = sections.filter { it.key !in hidden }
 }
+
+/** Choosing the weather's place in Foyer settings: what was typed and the places found. */
+data class WeatherSearch(
+    val query: String = "",
+    val results: List<WeatherPlace> = emptyList(),
+    val searching: Boolean = false,
+    val error: String? = null,
+)
 
 /** The search screen: what was typed and what the server found. */
 data class SearchState(
@@ -122,6 +135,12 @@ data class HomeState(
     val signIn: SignInState? = null,
     /** The user's top-bar apps (package names, in order), or null for the default. */
     val topBarPackages: List<String>? = null,
+    /** The weather by the clock; null until there is a recent reading. */
+    val weather: WeatherNow? = null,
+    /** Where the weather is for; null until known. */
+    val weatherPlace: WeatherPlace? = null,
+    /** Non-null while choosing the weather's place. */
+    val weatherSearch: WeatherSearch? = null,
 ) {
     /** The apps shown in the top bar. */
     val topBarApps: List<AppEntry>
@@ -201,6 +220,21 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** When each library's rows (Continue Watching, Recently Added, Recently Released) were fetched. */
     private val lastSectionRows = mutableMapOf<String, Long>()
     private val sectionRowJobs = mutableMapOf<String, Job>()
+    private val weatherApi = WeatherApi(Http.client)
+    private var weatherJob: Job? = null
+    private var weatherSearchJob: Job? = null
+    /** When the weather was last read (elapsedRealtime), null when not yet. */
+    private var lastWeather: Long? = null
+
+    init {
+        // The last reading shows at once, unless it's too old to be the weather now.
+        val savedNow = prefs.getString(KEY_WEATHER_NOW, null)?.let(WeatherParsing::decodeNow)
+            ?.takeIf { System.currentTimeMillis() - it.fetchedAt < WEATHER_MAX_AGE_MS }
+        _state.update {
+            it.copy(weatherPlace = prefs.getString(KEY_WEATHER_PLACE, null)?.let(WeatherParsing::decodePlace), weather = savedNow)
+        }
+        refreshWeather()
+    }
 
     init {
         _state.update {
@@ -479,6 +513,71 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.showPage != null) retryShow()
     }
 
+    /**
+     * Reads the weather now, at most every [WEATHER_INTERVAL_MS] unless [force]d. Without a
+     * place chosen in Foyer settings, the place is guessed once from the TV's internet address.
+     * Failures keep the last reading: the weather is a nicety, never an error on screen.
+     */
+    fun refreshWeather(force: Boolean = false) {
+        if (!force && (weatherJob?.isActive == true || !Refresh.isDue(lastWeather, SystemClock.elapsedRealtime(), WEATHER_INTERVAL_MS))) return
+        weatherJob?.cancel()
+        weatherJob = viewModelScope.launch {
+            try {
+                val place = _state.value.weatherPlace ?: weatherApi.guessPlace()?.also { guessed ->
+                    prefs.edit().putString(KEY_WEATHER_PLACE, WeatherParsing.encodePlace(guessed)).apply()
+                    _state.update { it.copy(weatherPlace = guessed) }
+                } ?: return@launch
+                val now = weatherApi.now(place, System.currentTimeMillis())
+                prefs.edit().putString(KEY_WEATHER_NOW, WeatherParsing.encodeNow(now)).apply()
+                lastWeather = SystemClock.elapsedRealtime()
+                _state.update { it.copy(weather = now) }
+            } catch (e: IOException) {
+                return@launch
+            } catch (e: JSONException) {
+                return@launch
+            }
+        }
+    }
+
+    fun openWeatherSearch() = _state.update { it.copy(weatherSearch = WeatherSearch()) }
+
+    fun closeWeatherSearch() {
+        weatherSearchJob?.cancel()
+        _state.update { it.copy(weatherSearch = null) }
+    }
+
+    fun searchWeatherPlace(query: String) {
+        _state.update { it.copy(weatherSearch = (it.weatherSearch ?: WeatherSearch()).copy(query = query)) }
+        weatherSearchJob?.cancel()
+        if (query.isBlank()) {
+            _state.update { it.copy(weatherSearch = it.weatherSearch?.copy(results = emptyList(), searching = false, error = null)) }
+            return
+        }
+        weatherSearchJob = viewModelScope.launch {
+            delay(SEARCH_DELAY_MS)
+            _state.update { it.copy(weatherSearch = it.weatherSearch?.copy(searching = true, error = null)) }
+            val (places, error) = try {
+                weatherApi.search(query.trim(), Locale.getDefault().language) to null
+            } catch (e: IOException) {
+                emptyList<WeatherPlace>() to "Can't reach the weather service."
+            } catch (e: JSONException) {
+                emptyList<WeatherPlace>() to "Couldn't read the places found."
+            }
+            _state.update { it.copy(weatherSearch = it.weatherSearch?.copy(results = places, searching = false, error = error)) }
+        }
+    }
+
+    /** Shows the weather for [place], or for the place guessed from the internet address when null. */
+    fun chooseWeatherPlace(place: WeatherPlace?) {
+        closeWeatherSearch()
+        prefs.edit().apply {
+            if (place == null) remove(KEY_WEATHER_PLACE) else putString(KEY_WEATHER_PLACE, WeatherParsing.encodePlace(place.copy(fromInternet = false)))
+            remove(KEY_WEATHER_NOW)
+        }.apply()
+        _state.update { it.copy(weatherPlace = place?.copy(fromInternet = false), weather = null) }
+        refreshWeather(force = true)
+    }
+
     fun openSearch() = _state.update { it.copy(search = it.search ?: SearchState()) }
 
     fun closeSearch() {
@@ -754,6 +853,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         loadApps()
+        refreshWeather()
         // A refresh already running (e.g. started by Home on the remote) isn't restarted.
         if (refreshJob?.isActive != true && Refresh.isDue(lastRefresh, SystemClock.elapsedRealtime(), REFRESH_INTERVAL_MS)) refreshPlex()
     }
@@ -996,6 +1096,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         const val PLAY_CHECK_NOTICE_DELAY_MS = 700L
         const val LIBRARY_REFRESH_MS = 30 * 60 * 1000L
         const val SEARCH_DELAY_MS = 400L
+        const val KEY_WEATHER_PLACE = "weather_place"
+        const val KEY_WEATHER_NOW = "weather_now"
+        const val WEATHER_INTERVAL_MS = 30 * 60 * 1000L
+        /** A saved reading older than this isn't shown when Foyer starts. */
+        const val WEATHER_MAX_AGE_MS = 3 * 60 * 60 * 1000L
         const val POLL_INTERVAL_MS = 2_000L
         const val SIGN_IN_TIMEOUT_MS = 10 * 60 * 1000L
     }

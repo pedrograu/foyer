@@ -29,6 +29,9 @@ import coil.request.ImageResult
 import coil.request.SuccessResult
 import com.android.resources.Density
 import com.android.resources.ScreenOrientation
+import io.github.pedrograu.foyer.weather.WeatherDay
+import io.github.pedrograu.foyer.weather.WeatherHour
+import io.github.pedrograu.foyer.weather.WeatherNow
 import io.github.pedrograu.foyer.HomeState
 import io.github.pedrograu.foyer.LibraryState
 import io.github.pedrograu.foyer.SectionContent
@@ -100,12 +103,12 @@ class ScreenshotTest {
 
     @Test
     fun home() = snap {
-        HomeScreen(HomeState(apps = apps, plex = ready(), library = library()), noActions, clock = clock)
+        HomeScreen(HomeState(apps = apps, weather = weather, plex = ready(), library = library()), noActions, clock = clock)
     }
 
     @Test
     fun movies() = snap {
-        HomeState(apps = apps, plex = ready(), tab = "1", library = library()).let { HomeScreen(it, noActions, clock = clock) }
+        HomeState(apps = apps, weather = weather, plex = ready(), tab = "1", library = library()).let { HomeScreen(it, noActions, clock = clock) }
     }
 
     /** The A–Z grid with a filter on (as when focus has moved into the grid and the hero folded away). */
@@ -122,17 +125,26 @@ class ScreenshotTest {
 
     @Test
     fun show() = snap {
-        HomeScreen(HomeState(apps = apps, plex = ready(), tab = "2", library = library(), showPage = showPage()), noActions, clock = clock)
+        HomeScreen(HomeState(apps = apps, weather = weather, plex = ready(), tab = "2", library = library(), showPage = showPage()), noActions, clock = clock)
     }
 
     @Test
     fun homeOffline() = snap {
-        HomeScreen(HomeState(apps = apps, plex = ready(offline = true), library = library()), noActions, clock = clock)
+        HomeScreen(HomeState(apps = apps, weather = weather, plex = ready(offline = true), library = library()), noActions, clock = clock)
+    }
+
+    /** The forecast panel, opened from the weather by the clock, over the home screen. */
+    @Test
+    fun weather() = snap {
+        androidx.compose.foundation.layout.Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+            HomeScreen(HomeState(apps = apps, weather = forecast, plex = ready(), library = library()), noActions, clock = clock)
+            WeatherForecastPanel(forecast, "Lisbon")
+        }
     }
 
     @Test
     fun signedOut() = snap {
-        HomeScreen(HomeState(apps = apps, plex = PlexState.SignedOut), noActions, clock = clock)
+        HomeScreen(HomeState(apps = apps, weather = weather, plex = PlexState.SignedOut), noActions, clock = clock)
     }
 
     @Test
@@ -156,7 +168,7 @@ class ScreenshotTest {
                                     focusManager.moveFocus(direction)
                                 }
                         }
-                        HomeScreen(HomeState(apps = apps, plex = ready(), library = library()), noActions, clock = clock)
+                        HomeScreen(HomeState(apps = apps, weather = weather, plex = ready(), library = library()), noActions, clock = clock)
                     }
                 }
             }
@@ -179,6 +191,26 @@ class ScreenshotTest {
     }
 
     private val SHOW_SUMMARY = "Two strangers share a remote lighthouse through one long winter, and the logbook left by the keepers before them."
+
+    private val weather = WeatherNow(14.2, 2, isDay = true, fahrenheit = false, fetchedAt = 0)
+
+    /** A showery afternoon and a mixed week, so the rain chart and every column have something to show. */
+    private val forecast = WeatherNow(
+        13.6, 61, isDay = true, fahrenheit = false, fetchedAt = 0,
+        days = listOf(
+            WeatherDay("2026-11-20", 61, 15.2, 9.1, 4.2, 80),
+            WeatherDay("2026-11-21", 3, 14.0, 8.4, 0.3, 30),
+            WeatherDay("2026-11-22", 2, 16.1, 8.0, 0.0, 10),
+            WeatherDay("2026-11-23", 0, 17.4, 7.2, 0.0, 0),
+            WeatherDay("2026-11-24", 0, 18.0, 8.1, 0.0, 0),
+            WeatherDay("2026-11-25", 81, 14.6, 9.9, 6.8, 90),
+            WeatherDay("2026-11-26", 95, 13.2, 9.0, 12.4, 85),
+        ),
+        hours = listOf(60, 75, 85, 80, 55, 35, 20, 10, 5, 5, 0, 0, 0, 0, 5, 10, 15, 20, 30, 25, 15, 10, 5, 0).mapIndexed { i, chance ->
+            val hour = (20 + i) % 24
+            WeatherHour("2026-11-${if (20 + i < 24) 20 else 21}T%02d:00".format(hour), chance, if (chance >= 55) 0.4 + chance / 100.0 else 0.0)
+        },
+    )
 
     private val clock = Calendar.getInstance().apply { set(2026, Calendar.NOVEMBER, 20, 20, 45, 0) }.time
 

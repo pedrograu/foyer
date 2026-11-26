@@ -108,6 +108,7 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import androidx.activity.compose.BackHandler
+import io.github.pedrograu.foyer.weather.WeatherPlace
 import io.github.pedrograu.foyer.HomeState
 import io.github.pedrograu.foyer.LibraryState
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -145,6 +146,11 @@ class HomeActions(
     val switchInput: (TvInput) -> Unit = {},
     val closeSearch: () -> Unit = {},
     val search: (String) -> Unit = {},
+    val openWeatherSearch: () -> Unit = {},
+    val closeWeatherSearch: () -> Unit = {},
+    val searchWeatherPlace: (String) -> Unit = {},
+    /** A place to show the weather for, or null for the guess from the internet address. */
+    val chooseWeatherPlace: (WeatherPlace?) -> Unit = {},
 )
 
 /** How long focus rests on a tab before it opens. */
@@ -236,6 +242,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
     var picking by remember { mutableStateOf<Int?>(null) } // the free place being filled
     var choosingLibraries by remember { mutableStateOf(false) }
     var inSettings by remember { mutableStateOf(false) }
+    var showingForecast by remember { mutableStateOf(false) }
     var choosingInput by remember { mutableStateOf(false) }
     var titleMenu by remember { mutableStateOf<Poster?>(null) }
     val openTitleMenu: (Poster) -> Unit = { titleMenu = it }
@@ -333,7 +340,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
 
         Column(Modifier.fillMaxSize().padding(top = 20.dp)) {
             TopBar(state, actions, clock, editing = editing, onLongPress = startEditing, onEditKey = editKey,
-                onAddApp = { picking = it }, onSettings = { inSettings = true }, onInputs = { choosingInput = true },
+                onAddApp = { picking = it }, onSettings = { inSettings = true }, onWeather = { showingForecast = true }, onInputs = { choosingInput = true },
                 requester = requester,
                 modifier = Modifier.padding(horizontal = MARGIN))
             if (plex is PlexState.Ready && showPage != null) {
@@ -438,9 +445,23 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
             }
         }
 
+        if (showingForecast) {
+            state.weather?.let { now ->
+                WeatherForecastPopup(now, state.weatherPlace?.name, onDismiss = {
+                    showingForecast = false
+                    focusOn("weather")
+                })
+            }
+        }
+
         if (inSettings) {
             SettingsPanel(
                 serverName = (state.plex as? PlexState.Ready)?.serverName,
+                weatherPlace = state.weatherPlace?.name,
+                onWeather = {
+                    inSettings = false
+                    actions.openWeatherSearch()
+                },
                 onLibraries = {
                     inSettings = false
                     choosingLibraries = true
@@ -454,6 +475,13 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
                     focusOn("menu")
                 },
             )
+        }
+
+        state.weatherSearch?.let { search ->
+            WeatherPanel(search, state.weatherPlace, actions.searchWeatherPlace, actions.chooseWeatherPlace, onDismiss = {
+                actions.closeWeatherSearch()
+                focusOn("menu")
+            })
         }
 
         if (choosingLibraries) {
@@ -728,6 +756,7 @@ private fun TopBar(
     onEditKey: (AppEntry, KeyEvent) -> Boolean,
     onAddApp: (place: Int) -> Unit,
     onSettings: () -> Unit,
+    onWeather: () -> Unit,
     onInputs: () -> Unit,
     requester: (String) -> FocusRequester,
     modifier: Modifier = Modifier,
@@ -799,6 +828,10 @@ private fun TopBar(
             // Without the tabs to fill the middle, keep the button at the right, by the clock.
             Spacer(Modifier.weight(1f))
             Pill("TV settings", actions.openSettings)
+        }
+        state.weather?.let {
+            Spacer(Modifier.width(10.dp))
+            WeatherButton(it, onWeather, Modifier.focusRequester(requester("weather")))
         }
         Spacer(Modifier.width(16.dp))
         Clock(clock)
@@ -905,7 +938,14 @@ private fun DrawScope.editHints(scale: Float, left: Boolean, right: Boolean) {
  * a check box. OK toggles one; Back closes the panel.
  */
 @Composable
-private fun SettingsPanel(serverName: String?, onLibraries: () -> Unit, onSignOut: () -> Unit, onDismiss: () -> Unit) {
+private fun SettingsPanel(
+    serverName: String?,
+    weatherPlace: String?,
+    onWeather: () -> Unit,
+    onLibraries: () -> Unit,
+    onSignOut: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     // Signing out means a new plex.tv/link code to come back, so it asks first, with Cancel
     // focused: a click too many on the remote changes nothing.
     var confirming by remember { mutableStateOf(false) }
@@ -922,7 +962,11 @@ private fun SettingsPanel(serverName: String?, onLibraries: () -> Unit, onSignOu
             key("settings") {
                 MenuList(
                     "Foyer settings",
-                    listOf("Libraries" to onLibraries, "Sign out of Plex…" to { confirming = true }),
+                    listOf(
+                        (weatherPlace?.let { "Weather: $it" } ?: "Weather") to onWeather,
+                        "Libraries" to onLibraries,
+                        "Sign out of Plex…" to { confirming = true },
+                    ),
                     note = serverName?.let { "Plex server: $it" },
                 )
             }
@@ -1072,6 +1116,25 @@ private fun SearchButton(selected: Boolean, onClick: () -> Unit, modifier: Modif
 }
 
 /** A round button with a drawn ☰, the size of an app icon. */
+@Composable
+private fun WeatherButton(now: io.github.pedrograu.foyer.weather.WeatherNow, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.semantics { contentDescription = "Weather: ${now.description}, ${now.degrees}. Show the forecast" },
+        shape = ClickableSurfaceDefaults.shape(PILL_SHAPE),
+        // Focus lightens the pill rather than turning it white: the icon's clouds are white too.
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent,
+            contentColor = Color.White,
+            focusedContainerColor = Color.White.copy(alpha = 0.25f),
+            focusedContentColor = Color.White,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f),
+    ) {
+        WeatherBadge(now, Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+    }
+}
+
 @Composable
 private fun MenuIcon(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(

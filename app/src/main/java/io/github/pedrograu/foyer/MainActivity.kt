@@ -60,6 +60,10 @@ class MainActivity : ComponentActivity() {
             openSearch = viewModel::openSearch,
             switchInput = { input -> launch(TvInputs.switchIntent(input)) },
             closeSearch = viewModel::closeSearch,
+            openWeatherSearch = viewModel::openWeatherSearch,
+            closeWeatherSearch = viewModel::closeWeatherSearch,
+            searchWeatherPlace = viewModel::searchWeatherPlace,
+            chooseWeatherPlace = viewModel::chooseWeatherPlace,
             search = viewModel::search,
             goToShow = { poster ->
                 val item = poster.item
