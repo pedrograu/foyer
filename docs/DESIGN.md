@@ -165,6 +165,12 @@ The scarce resource is RAM, not storage, so the app keeps a lot on disk and litt
   cards and backgrounds show before the first refresh finishes.
 - The database is a cache: on a schema change it is rebuilt from the server
   (`fallbackToDestructiveMigration`).
+- Nothing is kept forever. Home and library rows are replaced whole on each refresh, and a
+  library that leaves the server takes its rows with it. Show pages are only refreshed when
+  opened, so each refresh also forgets those whose show is no longer in any TV library, or
+  that haven't been opened for 30 days (`ShowPageCleanup`, pure and unit-tested). A show
+  counts as gone only if the libraries were fetched after its page was saved, and the open
+  page is never forgotten.
 
 ## Plex sign-in (plex.tv/link)
 

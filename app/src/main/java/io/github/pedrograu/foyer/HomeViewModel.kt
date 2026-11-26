@@ -17,6 +17,7 @@ import io.github.pedrograu.foyer.apps.TvInputs
 import io.github.pedrograu.foyer.data.PlexCacheDb
 import io.github.pedrograu.foyer.data.RowItemEntity
 import io.github.pedrograu.foyer.data.Rows
+import io.github.pedrograu.foyer.data.ShowPageCleanup
 import io.github.pedrograu.foyer.net.Http
 import io.github.pedrograu.foyer.net.HttpStatusException
 import io.github.pedrograu.foyer.plex.PlexAccount
@@ -662,6 +663,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Forgets saved show pages whose show left Plex, or that haven't been opened for a month
+     * (see [ShowPageCleanup]). Show pages are otherwise only refreshed when opened again.
+     */
+    private suspend fun pruneShowPages() {
+        val tvLibraries = _state.value.library.sections.filter { it.type == "show" }.map { Rows.library(it.key) }
+        val libraries = ShowPageCleanup.libraries(tvLibraries, if (tvLibraries.isEmpty()) emptyList() else rows.entries(tvLibraries))
+        val entries = rows.showPageEntries()
+        val openShow = _state.value.showPage?.showKey
+        val gone = withContext(Dispatchers.Default) {
+            ShowPageCleanup.rowsToDelete(entries, libraries, openShow, System.currentTimeMillis())
+        }
+        // SQLite caps the number of values in one query.
+        gone.chunked(500).forEach { rows.deleteRows(it) }
+    }
+
     fun onResume() {
         loadApps()
         if (SystemClock.elapsedRealtime() - lastRefresh > REFRESH_INTERVAL_MS) refreshPlex()
@@ -716,6 +733,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 status.value = Status.Online
                 lastRefresh = SystemClock.elapsedRealtime()
                 refreshSections(server)
+                pruneShowPages()
                 prefetchImages(server.base, onDeck.map { Rows.CONTINUE_WATCHING to it } + recent.map { Rows.RECENTLY_ADDED to it })
                 refreshReleased(server)
             } catch (e: HttpStatusException) {

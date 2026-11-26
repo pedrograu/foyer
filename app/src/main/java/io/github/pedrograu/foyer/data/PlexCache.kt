@@ -128,6 +128,20 @@ interface RowDao {
         insertAll(items)
     }
 
+    /** Every saved show-page title (show, next episode, seasons, episodes), for [ShowPageCleanup]. */
+    @Query(
+        "SELECT row, ratingKey, updatedAt FROM row_items WHERE row LIKE 'show:%' OR row LIKE 'ondeck:%' " +
+            "OR row LIKE 'seasons:%' OR row LIKE 'episodes:%'",
+    )
+    suspend fun showPageEntries(): List<ShowPageCleanup.Entry>
+
+    /** The saved titles of the given rows, without their details. */
+    @Query("SELECT row, ratingKey, updatedAt FROM row_items WHERE row IN (:rows)")
+    suspend fun entries(rows: List<String>): List<ShowPageCleanup.Entry>
+
+    @Query("DELETE FROM row_items WHERE row IN (:rows)")
+    suspend fun deleteRows(rows: List<String>)
+
     @Query("DELETE FROM row_items")
     suspend fun clear()
 }
