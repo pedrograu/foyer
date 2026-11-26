@@ -9,7 +9,7 @@ A small, ad-free home screen for Android TV and Google TV, built around Plex.
   colours follow the art.
 - **A tab per Plex library** (movies and TV): the same rows for that library, then the whole
   library as posters, A–Z, with a letter strip to jump and filters for unwatched titles and
-  decades. Choose which libraries appear in Menu → Libraries.
+  decades. Choose which libraries appear in Menu → Foyer settings → Libraries.
 - **Show pages**: a show's seasons and episodes, with one button to resume or play the next
   episode.
 - **Search** your Plex library (🔍 in the top bar), and **hold OK on a title** to play it from the
@@ -111,7 +111,7 @@ The pictures are rendered from the app's real code. Titles and artwork are sampl
   rebinding protection"), allow `plex.direct` in its settings.
 - **Choose your top-bar apps** (6 places): select a **+** to add an app. Hold OK on an app to
   mark it, then Left/Right to move it, Down to remove it, OK when done.
-- **Signing out** ("Sign out of Plex" in the Menu) deletes the tokens, the saved rows and
+- **Signing out** (Menu → Foyer settings → "Sign out of Plex") deletes the tokens, the saved rows and
   the cached images from the TV. To also revoke access on Plex's side, remove "Foyer" at
   plex.tv → Account → Authorized Devices.
 - **Light on memory**: made to stay quick on 1–2 GB devices ([how](docs/DESIGN.md)).

@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME) && viewModel.state.value.signIn == null) viewModel.goHome()
+        if (intent.hasCategory(Intent.CATEGORY_HOME) && viewModel.state.value.signIn == null) viewModel.onHomePressed()
     }
 
     override fun onResume() {

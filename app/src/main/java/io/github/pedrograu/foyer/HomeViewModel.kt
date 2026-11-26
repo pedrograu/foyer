@@ -580,6 +580,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The Home button: back to the Home tab, closing any open show page or search. */
+    /** Home on the remote: back to the home rows, freshly loaded (there's no Refresh button). */
+    fun onHomePressed() {
+        goHome()
+        if (_state.value.plex !is PlexState.SignedOut) refreshPlex()
+    }
+
     fun goHome() {
         closeShow()
         closeSearch()
@@ -748,7 +754,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         loadApps()
-        if (Refresh.isDue(lastRefresh, SystemClock.elapsedRealtime(), REFRESH_INTERVAL_MS)) refreshPlex()
+        // A refresh already running (e.g. started by Home on the remote) isn't restarted.
+        if (refreshJob?.isActive != true && Refresh.isDue(lastRefresh, SystemClock.elapsedRealtime(), REFRESH_INTERVAL_MS)) refreshPlex()
     }
 
     fun loadApps() {

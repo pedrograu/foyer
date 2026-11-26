@@ -29,7 +29,7 @@ the home screen.
 | Code | Role |
 |---|---|
 | `MainActivity` | Registered as `HOME`. Back does nothing on the home screen. |
-| `HomeViewModel` | Loads apps on every resume; refreshes Plex at most every 2 minutes; combines cached rows with the connection status. |
+| `HomeViewModel` | Loads apps on every resume; refreshes Plex at most every 2 minutes, and on every press of Home on the remote (there is no Refresh button); combines cached rows with the connection status. |
 | `data/PlexCache` | Room database (`row_items` table): titles, summaries, image paths, progress. |
 | `ui/HomeScreen` | Top bar (app icons, menu, clock), hero area (backdrop + details), rows of wide cards, apps row. |
 | `ui/HeroText` | Metadata line ("S2 · E4 … · TV-14 · 52m · ★ 8.4"), time left. |
@@ -78,7 +78,7 @@ adding one more source and one more row, without changing the rest.
 
 - The top bar has **Home** plus one pill per Plex **movie or TV library** the account can see,
   named and ordered as on the server (music and photo libraries are left out). The pills
-  scroll sideways if they don't fit. **Menu → Libraries** lists every such library with a
+  scroll sideways if they don't fit. **Menu → Foyer settings → Libraries** lists every such library with a
   check box to hide or show its tab (saved on the device). Back on a library tab returns to
   Home. A tab opens as soon as focus rests on its pill for 250 ms (no OK needed), so tabs can
   be flipped through; sliding past pills doesn't load each library. Down enters the tab.
@@ -194,7 +194,7 @@ The box never sees your Plex password, and you never see or copy the token.
 | Ends up in URLs, caches or logs | Sent only as an `X-Plex-Token` header, added by an interceptor. Poster URLs and cache keys contain no token. |
 | Sent to the wrong host | The interceptor adds it only for HTTPS requests to the selected server's host. |
 | Committed to git | Never in source; `.gitignore` excludes local config, keystores and `.env` files. |
-| Token revoked or stolen | "Sign out of Plex" wipes it from the device. Revoke it at plex.tv → Authorized Devices. A 401 from the server also wipes it. |
+| Token revoked or stolen | "Sign out of Plex" (Menu → Foyer settings, after a confirmation) wipes it from the device. Revoke it at plex.tv → Authorized Devices. A 401 from the server also wipes it. |
 | Cache reveals what you watch | The cache holds no tokens and no full URLs, lives in app-private storage, and is excluded from backups. Sign-out (or a 401) deletes the database and both image caches. |
 
 The app asks only for the `INTERNET` permission.

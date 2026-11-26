@@ -235,6 +235,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
     var editing by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf<Int?>(null) } // the free place being filled
     var choosingLibraries by remember { mutableStateOf(false) }
+    var inSettings by remember { mutableStateOf(false) }
     var choosingInput by remember { mutableStateOf(false) }
     var titleMenu by remember { mutableStateOf<Poster?>(null) }
     val openTitleMenu: (Poster) -> Unit = { titleMenu = it }
@@ -332,7 +333,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
 
         Column(Modifier.fillMaxSize().padding(top = 20.dp)) {
             TopBar(state, actions, clock, editing = editing, onLongPress = startEditing, onEditKey = editKey,
-                onAddApp = { picking = it }, onLibraries = { choosingLibraries = true }, onInputs = { choosingInput = true },
+                onAddApp = { picking = it }, onSettings = { inSettings = true }, onInputs = { choosingInput = true },
                 requester = requester,
                 modifier = Modifier.padding(horizontal = MARGIN))
             if (plex is PlexState.Ready && showPage != null) {
@@ -435,6 +436,24 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
                 onDismissRequest = close, properties = PopupProperties(focusable = true)) {
                 MenuList("Inputs", state.inputs.map { input -> input.label to { close(); actions.switchInput(input) } })
             }
+        }
+
+        if (inSettings) {
+            SettingsPanel(
+                serverName = (state.plex as? PlexState.Ready)?.serverName,
+                onLibraries = {
+                    inSettings = false
+                    choosingLibraries = true
+                },
+                onSignOut = {
+                    inSettings = false
+                    actions.signOut()
+                },
+                onDismiss = {
+                    inSettings = false
+                    focusOn("menu")
+                },
+            )
         }
 
         if (choosingLibraries) {
@@ -708,7 +727,7 @@ private fun TopBar(
     onLongPress: (AppEntry) -> Unit,
     onEditKey: (AppEntry, KeyEvent) -> Boolean,
     onAddApp: (place: Int) -> Unit,
-    onLibraries: () -> Unit,
+    onSettings: () -> Unit,
     onInputs: () -> Unit,
     requester: (String) -> FocusRequester,
     modifier: Modifier = Modifier,
@@ -771,15 +790,15 @@ private fun TopBar(
                 "Menu",
                 listOfNotNull(
                     ("Inputs" to onInputs).takeIf { state.inputs.isNotEmpty() },
-                    "Refresh" to actions.refresh,
-                    "Libraries" to onLibraries,
-                    "Sign out of Plex" to actions.signOut,
-                    "Settings" to actions.openSettings,
+                    "Foyer settings" to onSettings,
+                    "TV settings" to actions.openSettings,
                 ),
                 modifier = Modifier.focusRequester(requester("menu")),
             )
         } else {
-            Pill("Settings", actions.openSettings)
+            // Without the tabs to fill the middle, keep the button at the right, by the clock.
+            Spacer(Modifier.weight(1f))
+            Pill("TV settings", actions.openSettings)
         }
         Spacer(Modifier.width(16.dp))
         Clock(clock)
@@ -885,6 +904,32 @@ private fun DrawScope.editHints(scale: Float, left: Boolean, right: Boolean) {
  * Chooses which libraries appear as tabs: every movie and TV library on the server, each with
  * a check box. OK toggles one; Back closes the panel.
  */
+@Composable
+private fun SettingsPanel(serverName: String?, onLibraries: () -> Unit, onSignOut: () -> Unit, onDismiss: () -> Unit) {
+    // Signing out means a new plex.tv/link code to come back, so it asks first, with Cancel
+    // focused: a click too many on the remote changes nothing.
+    var confirming by remember { mutableStateOf(false) }
+    Popup(alignment = Alignment.Center, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        if (confirming) {
+            key("confirm") {
+                MenuList(
+                    "Sign out of Plex?",
+                    listOf("Cancel" to { confirming = false }, "Sign out" to onSignOut),
+                    note = "To sign in again you'll need a new code from plex.tv/link.",
+                )
+            }
+        } else {
+            key("settings") {
+                MenuList(
+                    "Foyer settings",
+                    listOf("Libraries" to onLibraries, "Sign out of Plex…" to { confirming = true }),
+                    note = serverName?.let { "Plex server: $it" },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun LibrariesPanel(library: LibraryState, onToggle: (String) -> Unit, onDismiss: () -> Unit) {
     Popup(alignment = Alignment.Center, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
@@ -1081,7 +1126,7 @@ private fun MenuPill(label: String, entries: List<Pair<String, () -> Unit>>, mod
 
 /** A small menu panel; the first entry takes focus when it opens. */
 @Composable
-private fun MenuList(title: String?, entries: List<Pair<String, () -> Unit>>) {
+private fun MenuList(title: String?, entries: List<Pair<String, () -> Unit>>, note: String? = null) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -1106,6 +1151,10 @@ private fun MenuList(title: String?, entries: List<Pair<String, () -> Unit>>) {
         title?.let {
             Text(it, fontSize = 13.sp, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+        }
+        note?.let {
+            Text(it, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f),
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp))
         }
         entries.forEachIndexed { index, (text, action) ->
             Surface(
