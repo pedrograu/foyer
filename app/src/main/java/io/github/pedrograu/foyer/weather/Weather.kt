@@ -277,6 +277,15 @@ class WeatherApi(private val http: OkHttpClient) {
 
     suspend fun guessPlace(): WeatherPlace? = WeatherParsing.guessedPlace(get("https://ipapi.co/json/"))
 
+    // ipapi.co answers 403 to OkHttp's default User-Agent, so the weather requests name the
+    // app instead: a generic name, nothing about the user or the TV.
     private suspend fun get(url: String): String =
-        Http.fetch(http, Request.Builder().url(url).header("Accept", "application/json").get().build())
+        Http.fetch(
+            http,
+            Request.Builder().url(url).header("Accept", "application/json").header("User-Agent", USER_AGENT).get().build(),
+        )
+
+    private companion object {
+        const val USER_AGENT = "Foyer (Android TV home screen)"
+    }
 }
