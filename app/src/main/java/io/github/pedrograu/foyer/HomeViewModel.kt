@@ -185,7 +185,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private val status = MutableStateFlow<Status>(Status.Loading)
     private var api: PlexServerApi? = null
-    private var lastRefresh = 0L
+    /** When Plex was last refreshed (elapsedRealtime), null when not yet. */
+    private var lastRefresh: Long? = null
     private var refreshJob: Job? = null
     private var signInJob: Job? = null
     private val libraryJobs = mutableMapOf<String, Job>()
@@ -557,9 +558,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(tab = sectionKey) }
         if (sectionKey != null) {
             val now = SystemClock.elapsedRealtime()
-            if (now - (lastLibraryRefresh[sectionKey] ?: 0L) > LIBRARY_REFRESH_MS) {
+            if (Refresh.isDue(lastLibraryRefresh[sectionKey], now, LIBRARY_REFRESH_MS)) {
                 refreshLibrary(sectionKey)
-            } else if (now - (lastSectionRows[sectionKey] ?: 0L) > REFRESH_INTERVAL_MS) {
+            } else if (Refresh.isDue(lastSectionRows[sectionKey], now, REFRESH_INTERVAL_MS)) {
                 sectionRowJobs[sectionKey]?.cancel()
                 sectionRowJobs[sectionKey] = viewModelScope.launch {
                     val machineId = prefs.getString(KEY_MACHINE_ID, null) ?: return@launch
@@ -747,7 +748,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         loadApps()
-        if (SystemClock.elapsedRealtime() - lastRefresh > REFRESH_INTERVAL_MS) refreshPlex()
+        if (Refresh.isDue(lastRefresh, SystemClock.elapsedRealtime(), REFRESH_INTERVAL_MS)) refreshPlex()
     }
 
     fun loadApps() {
