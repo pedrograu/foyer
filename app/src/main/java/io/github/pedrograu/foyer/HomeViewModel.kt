@@ -190,6 +190,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private var signInJob: Job? = null
     private val libraryJobs = mutableMapOf<String, Job>()
     private var showJob: Job? = null
+    /** A title being checked on the server before it opens in Plex (see [play]). */
+    private var playJob: Job? = null
     private var searchJob: Job? = null
     private var episodesJob: Job? = null
     /** The open show page's show and season, which decide which cached rows to watch. */
@@ -410,6 +412,70 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             _state.value.tab?.let(::refreshLibrary)
             if (_state.value.showPage != null) retryShow()
         }
+    }
+
+    /**
+     * Hands [item] to Plex through [open]. Once a refresh has succeeded, it opens right away.
+     * Before that (just after the TV starts, or while the server was unreachable) the row may
+     * be from before the server last changed, and the network or server may not be up yet; Plex
+     * then fails with "failed to fetch play queue". So Foyer first asks the server for the title
+     * and opens it only if the server has it, with its current details (e.g. where to resume).
+     */
+    fun play(item: PlexItem, open: (PlexItem) -> Unit) {
+        if (status.value == Status.Online) {
+            open(item)
+            return
+        }
+        if (playJob?.isActive == true) return // already checking a title
+        playJob = viewModelScope.launch {
+            val machineId = prefs.getString(KEY_MACHINE_ID, null)
+            val serverToken = secrets.get(SECRET_SERVER_TOKEN)
+            if (machineId == null || serverToken == null) {
+                open(item) // not signed in to a server: nothing to check against
+                return@launch
+            }
+            // Only say so if the check is slow: usually it takes a moment and Plex opens.
+            val slow = launch {
+                delay(PLAY_CHECK_NOTICE_DELAY_MS)
+                _state.update { it.copy(notice = "Connecting to your Plex server…") }
+            }
+            val fresh = try {
+                (api ?: connect(machineId, serverToken)).metadata(item.ratingKey)
+            } catch (e: HttpStatusException) {
+                slow.cancel()
+                when (e.code) {
+                    401 -> forgetPlex()
+                    404 -> titleGone()
+                    else -> _state.update { it.copy(notice = "Plex server answered with an error (${e.code}).") }
+                }
+                return@launch
+            } catch (e: IOException) {
+                slow.cancel()
+                api = null
+                _state.update { it.copy(notice = "Can't reach your Plex server yet. Try again in a moment.") }
+                return@launch
+            } catch (e: PlexSetupException) {
+                slow.cancel()
+                _state.update { it.copy(notice = e.message ?: "Plex is not set up.") }
+                return@launch
+            }
+            slow.cancel()
+            if (fresh == null) {
+                titleGone()
+                return@launch
+            }
+            open(fresh)
+            // The server answers: bring the rows up to date, so the next title opens right away.
+            if (refreshJob?.isActive != true) refreshPlex()
+        }
+    }
+
+    /** The title asked for is no longer on the server, e.g. it was re-scanned: update the rows. */
+    private fun titleGone() {
+        _state.update { it.copy(notice = "This title changed on your Plex server. Updating…") }
+        refreshPlex()
+        _state.value.tab?.let(::refreshLibrary)
+        if (_state.value.showPage != null) retryShow()
     }
 
     fun openSearch() = _state.update { it.copy(search = it.search ?: SearchState()) }
@@ -918,6 +984,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         const val SECRET_SERVER_TOKEN = "plex_server_token"
 
         const val REFRESH_INTERVAL_MS = 2 * 60 * 1000L
+        /** How long a check before playing may take before Foyer says it is connecting. */
+        const val PLAY_CHECK_NOTICE_DELAY_MS = 700L
         const val LIBRARY_REFRESH_MS = 30 * 60 * 1000L
         const val SEARCH_DELAY_MS = 400L
         const val POLL_INTERVAL_MS = 2_000L

@@ -213,8 +213,17 @@ The app asks only for the `INTERNET` permission.
   ("DNS rebinding protection"). In that case either allow `plex.direct` on the router, or
   the server is reached through its remote HTTPS address.
 - **One server**: the first owned server is used. Choosing between several servers comes later.
-- **Selecting a card while offline** still tries to open Plex, which will report that
-  the server is unavailable.
+- **Selecting a card before Foyer is online** (just after the TV starts, or while the server
+  is unreachable): the rows may be from before the server last changed (a re-scanned title
+  gets a new key), and the network or server may not be up yet. Plex then fails with "failed
+  to fetch play queue" and, on retry, "item not known". So until a refresh has succeeded,
+  `HomeViewModel.play` first asks the server for the title (`/library/metadata/<key>`). It
+  opens the title in Plex only if the server has it, using the server's current details
+  (resume point included), and starts a refresh. If the server can't be reached or no longer
+  has the title, Foyer says so and doesn't open Plex. "Connecting…" shows only when the
+  check takes over 0.7 s. Once online, cards open in Plex right away, with no extra
+  request. Foyer can't tell whether the Plex app itself has found the server yet, so a click
+  made just as Plex starts can still fail there.
 - **Remote shortcut buttons** (YouTube, Prime Video, Apps) do nothing once the stock launcher
   is off. CleanYourTV solves this with an accessibility service; that's a candidate for a
   later iteration.

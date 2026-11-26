@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 import io.github.pedrograu.foyer.plex.PlexIntents
+import io.github.pedrograu.foyer.plex.PlexItem
 import io.github.pedrograu.foyer.apps.TvInputs
 import io.github.pedrograu.foyer.ui.HomeActions
 import io.github.pedrograu.foyer.ui.HomeScreen
@@ -35,9 +36,7 @@ class MainActivity : ComponentActivity() {
                 if (poster.item.type == "show" || poster.item.type == "season") {
                     viewModel.openShow(poster.item)
                 } else {
-                    val plex = viewModel.state.value.plex as? PlexState.Ready
-                    val opened = plex != null && PlexIntents.open(this, plex.machineId, poster.item)
-                    if (!opened) toast("Install the Plex app to play this.")
+                    viewModel.play(poster.item) { item -> openInPlex(item, fromStart = false) }
                 }
             },
             signIn = viewModel::startSignIn,
@@ -54,9 +53,7 @@ class MainActivity : ComponentActivity() {
             closeShow = viewModel::closeShow,
             retryShow = viewModel::retryShow,
             playFromStart = { poster ->
-                val plex = viewModel.state.value.plex as? PlexState.Ready
-                val opened = plex != null && PlexIntents.open(this, plex.machineId, poster.item, fromStart = true)
-                if (!opened) toast("Install the Plex app to play this.")
+                viewModel.play(poster.item) { item -> openInPlex(item, fromStart = true) }
             },
             setWatched = { poster, watched -> viewModel.setWatched(poster.item, watched) },
             clearNotice = viewModel::clearNotice,
@@ -107,6 +104,12 @@ class MainActivity : ComponentActivity() {
         } catch (e: SecurityException) {
             toast("Can't open that app.")
         }
+    }
+
+    private fun openInPlex(item: PlexItem, fromStart: Boolean) {
+        val plex = viewModel.state.value.plex as? PlexState.Ready
+        val opened = plex != null && PlexIntents.open(this, plex.machineId, item, fromStart)
+        if (!opened) toast("Install the Plex app to play this.")
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
