@@ -152,24 +152,30 @@ private fun DayColumn(day: WeatherDay, today: Boolean, unit: String, modifier: M
         Text(if (today) "Today" else dayName(day.date), fontSize = 14.sp, color = if (today) Color.White else Palette.soft)
         WeatherIcon(day.sky, isDay = true, size = 36.dp)
         Text("${degrees(day.high)} / ${degrees(day.low)}", fontSize = 15.sp, color = Color.White, textAlign = TextAlign.Center)
-        val chance = day.rainChance
         Text(
-            when {
-                day.rain > 0 && chance != null -> "$chance% · ${amount(day.rain, unit)}"
-                day.rain > 0 -> amount(day.rain, unit)
-                chance != null && chance > 0 -> "$chance%"
-                else -> "Dry"
-            },
+            dayRain(day.rain, day.rainChance, unit),
             fontSize = 12.sp,
-            color = if (day.rain > 0 || (chance ?: 0) >= 30) RAIN else Palette.muted,
+            color = if (day.rain > 0 || (day.rainChance ?: 0) >= 30) RAIN else Palette.muted,
             maxLines = 1,
         )
     }
 }
 
-/** A day's short name in the TV's language, e.g. "Fri". */
-private fun dayName(date: String): String =
-    runCatching { LocalDate.parse(date).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }.getOrDefault(date)
+/**
+ * A day's rain: chance and amount, e.g. "80% · 4.2 mm". The chance and the amount come from
+ * different models and can disagree; a 0% chance next to some rain reads as a mistake, so
+ * then only the amount shows.
+ */
+internal fun dayRain(rain: Double, chance: Int?, unit: String): String = when {
+    rain > 0 && chance != null && chance > 0 -> "$chance% · ${amount(rain, unit)}"
+    rain > 0 -> amount(rain, unit)
+    chance != null && chance > 0 -> "$chance%"
+    else -> "Dry"
+}
+
+/** A day's short name, e.g. "Fri": in English, like the rest of Foyer's words. */
+internal fun dayName(date: String): String =
+    runCatching { LocalDate.parse(date).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) }.getOrDefault(date)
 
 /** The hour of a forecast time like 2026-11-27T15:00: "15" or "3 PM", as the TV shows time. */
 private fun hourLabel(time: String, is24h: Boolean): String {
@@ -177,5 +183,6 @@ private fun hourLabel(time: String, is24h: Boolean): String {
     return if (is24h) "%02d".format(hour) else "${(hour + 11) % 12 + 1} ${if (hour < 12) "AM" else "PM"}"
 }
 
+/** Rain with a decimal point, e.g. "0.9 mm", matching Foyer's English. */
 private fun amount(rain: Double, unit: String): String =
-    if (unit == "in") "%.2f in".format(Locale.getDefault(), rain) else "%.1f mm".format(Locale.getDefault(), rain)
+    if (unit == "in") "%.2f in".format(Locale.ENGLISH, rain) else "%.1f mm".format(Locale.ENGLISH, rain)
