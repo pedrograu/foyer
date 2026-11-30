@@ -159,6 +159,29 @@ object PlexParsing {
         return item(episode)
     }
 
+    /**
+     * From `/library/metadata/<id>/arts`: a background that isn't the selected one, or null
+     * when the title has only one. TheTVDB's backgrounds come first, as its rules keep text
+     * off them; TMDB's can be promo art with the title on it, and nothing in the list says
+     * which. Agent backgrounds the server hasn't downloaded are listed by their web address;
+     * the server's photo transcoder fetches those itself.
+     */
+    fun otherArt(json: String): String? {
+        val metadata = JSONObject(json).optJSONObject("MediaContainer")?.optJSONArray("Metadata") ?: return null
+        val others = (0 until metadata.length()).map { metadata.getJSONObject(it) }
+            .filter { !selected(it) && it.optStringOrNull("key") != null }
+        return (others.firstOrNull { it.optString("provider") == "tvdb" } ?: others.firstOrNull())
+            ?.optStringOrNull("key")
+    }
+
+    /** Servers send `selected` as true/false, or as 1/0. */
+    private fun selected(o: JSONObject): Boolean = when (val v = o.opt("selected")) {
+        is Boolean -> v
+        is Number -> v.toInt() != 0
+        is String -> v == "1" || v.equals("true", ignoreCase = true)
+        else -> false
+    }
+
     /** The `clearLogo` entry of the item's `Image` list (newer servers list it there). */
     private fun clearLogo(o: JSONObject): String? {
         val images = o.optJSONArray("Image") ?: return null

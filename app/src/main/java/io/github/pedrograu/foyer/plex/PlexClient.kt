@@ -145,6 +145,13 @@ class PlexServerApi(private val http: OkHttpClient, baseUri: String) {
     /** One title's own details, e.g. a show's, to find its logo. */
     suspend fun metadata(ratingKey: String): PlexItem? = items("/library/metadata/$ratingKey").firstOrNull()
 
+    /** Another background for a movie or show, for its cards (see [PlexParsing.otherArt]). */
+    suspend fun otherArt(ratingKey: String): String? {
+        val request = Request.Builder().url("$base/library/metadata/$ratingKey/arts".toHttpUrl())
+            .header("Accept", "application/json").get().build()
+        return PlexParsing.otherArt(Http.fetch(http, request))
+    }
+
     private suspend fun items(path: String, start: Int = 0, size: Int = 24, params: Map<String, String> = emptyMap()): List<PlexItem> {
         val url = "$base$path".toHttpUrl().newBuilder()
             .apply { params.forEach { (name, value) -> addQueryParameter(name, value) } }

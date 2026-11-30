@@ -236,4 +236,40 @@ class PlexParsingTest {
     fun emptyContainerGivesNoItems() {
         assertTrue(PlexParsing.items("""{"MediaContainer":{"size":0}}""").isEmpty())
     }
+
+    @Test
+    fun otherArtSkipsTheSelectedBackground() {
+        val json = """
+            {"MediaContainer":{"size":3,"Metadata":[
+              {"key":"/library/metadata/7/file?url=metadata%3A%2F%2Fart%2Fa","selected":true},
+              {"key":"https://image.tmdb.org/t/p/original/b.jpg","selected":false,"provider":"tmdb"},
+              {"key":"https://image.tmdb.org/t/p/original/c.jpg","selected":false}
+            ]}}
+        """.trimIndent()
+        assertEquals("https://image.tmdb.org/t/p/original/b.jpg", PlexParsing.otherArt(json))
+    }
+
+    @Test
+    fun otherArtPrefersTvdbBackgrounds() {
+        val json = """
+            {"MediaContainer":{"Metadata":[
+              {"key":"/selected","selected":true,"provider":"tvdb"},
+              {"key":"https://image.tmdb.org/t/p/original/promo.jpg","selected":false,"provider":"tmdb"},
+              {"key":"https://metadata-static.plex.tv/e/x/clean.jpg","selected":false,"provider":"tvdb"}
+            ]}}
+        """.trimIndent()
+        assertEquals("https://metadata-static.plex.tv/e/x/clean.jpg", PlexParsing.otherArt(json))
+    }
+
+    @Test
+    fun otherArtReadsSelectedAsANumber() {
+        val json = """{"MediaContainer":{"Metadata":[{"key":"/a","selected":1},{"key":"/b","selected":0}]}}"""
+        assertEquals("/b", PlexParsing.otherArt(json))
+    }
+
+    @Test
+    fun otherArtIsNullWithOnlyOneBackground() {
+        assertNull(PlexParsing.otherArt("""{"MediaContainer":{"Metadata":[{"key":"/a","selected":true}]}}"""))
+        assertNull(PlexParsing.otherArt("""{"MediaContainer":{"size":0}}"""))
+    }
 }

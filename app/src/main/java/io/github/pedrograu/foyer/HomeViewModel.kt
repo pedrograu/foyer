@@ -64,6 +64,7 @@ import org.json.JSONException
 import java.io.IOException
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** One library's titles for its tab: its rows, then every title A–Z. */
 data class SectionContent(
@@ -229,6 +230,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** When each library's rows (Continue Watching, Recently Added, Recently Released) were fetched. */
     private val lastSectionRows = mutableMapOf<String, Long>()
     private val sectionRowJobs = mutableMapOf<String, Job>()
+    /** Main backgrounds (by path) whose title has no other one, found this session; see [cardArts]. */
+    private val noCardArt: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val weatherApi = WeatherApi(Http.client)
     private var weatherJob: Job? = null
     private var weatherSearchJob: Job? = null
@@ -314,13 +317,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Continue Watching shows each show's art; Recently Added and Recently Released show each
-     * episode's own still, so several episodes of one show don't look identical.
+     * episode's own still, so several episodes of one show don't look identical. Where it's
+     * the art, it's another one than the hero's when the title has one (see [cardArts]).
      */
     private fun cardPath(row: String, item: PlexItem): String? {
         val kind = Rows.sectionRow(row)?.first
         val stills = row == Rows.RECENTLY_ADDED || row == Rows.RECENTLY_RELEASED ||
             kind == Rows.SectionRow.RECENTLY_ADDED || kind == Rows.SectionRow.RECENTLY_RELEASED
-        return if (stills) item.stillPath ?: item.artPath else item.artPath
+        val art = item.cardArtPath ?: item.artPath
+        return if (stills) item.stillPath ?: art else art
     }
 
     /** The cached libraries (already in A–Z order, sorted when they were saved) and their rows. */
@@ -816,10 +821,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             val logos = showLogos(server, lists.values.flatten())
+            val arts = cardArts(server, lists.values.flatten())
             val now = System.currentTimeMillis()
             val saved = lists.map { (kind, items) ->
                 val row = Rows.section(kind, sectionKey)
-                val withLogos = items.map { withLogo(it, logos) }
+                val withLogos = items.map { withCardArt(withLogo(it, logos), arts) }
                 rows.replaceRow(row, withLogos.mapIndexed { i, item -> RowItemEntity.from(row, i, item, now) })
                 withLogos.map { row to it }
             }
@@ -855,12 +861,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }.mapNotNull { (key, items) -> items?.let { key to it } }
         if (perSection.isEmpty() && sections.isNotEmpty()) return
         val logos = showLogos(server, perSection.flatMap { it.second })
+        val arts = cardArts(server, perSection.flatMap { it.second })
+        fun decorated(item: PlexItem) = withCardArt(withLogo(item, logos), arts)
         val now = System.currentTimeMillis()
         perSection.forEach { (key, items) ->
             val row = Rows.section(Rows.SectionRow.RECENTLY_RELEASED, key)
-            rows.replaceRow(row, items.map { withLogo(it, logos) }.mapIndexed { i, item -> RowItemEntity.from(row, i, item, now) })
+            rows.replaceRow(row, items.map(::decorated).mapIndexed { i, item -> RowItemEntity.from(row, i, item, now) })
         }
-        val merged = LibraryIndex.released(perSection.flatMap { it.second }, today).map { withLogo(it, logos) }
+        val merged = LibraryIndex.released(perSection.flatMap { it.second }, today).map(::decorated)
         rows.replaceRow(Rows.RECENTLY_RELEASED, merged.mapIndexed { i, item -> RowItemEntity.from(Rows.RECENTLY_RELEASED, i, item, now) })
         prefetchImages(server.base, merged.map { Rows.RECENTLY_RELEASED to it })
     }
@@ -869,6 +877,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun withLogo(item: PlexItem, logos: Map<String, String>): PlexItem =
         if (item.logoPath == null) item.copy(logoPath = logos[item.showKey]) else item
+
+    private fun withCardArt(item: PlexItem, arts: Map<String, String>): PlexItem =
+        item.copy(cardArtPath = item.artPath?.let { arts[it] })
 
     private fun setLibraryStatus(sectionKey: String, loading: Boolean, error: String?) =
         _state.update {
@@ -963,8 +974,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     a.await() to b.await()
                 }
                 val logos = showLogos(server, deckItems + recentItems)
-                val onDeck = deckItems.map { withLogo(it, logos) }
-                val recent = recentItems.map { withLogo(it, logos) }
+                val arts = cardArts(server, deckItems + recentItems)
+                val onDeck = deckItems.map { withCardArt(withLogo(it, logos), arts) }
+                val recent = recentItems.map { withCardArt(withLogo(it, logos), arts) }
                 val now = System.currentTimeMillis()
                 rows.replaceRow(Rows.CONTINUE_WATCHING, onDeck.mapIndexed { i, item -> RowItemEntity.from(Rows.CONTINUE_WATCHING, i, item, now) })
                 rows.replaceRow(Rows.RECENTLY_ADDED, recent.mapIndexed { i, item -> RowItemEntity.from(Rows.RECENTLY_ADDED, i, item, now) })
@@ -1012,6 +1024,37 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             }
             .mapNotNull { it.await().let { (key, logo) -> logo?.let { key to it } } }
             .toMap()
+    }
+
+    /**
+     * A second background for each title's cards, by its main background's path, so a card
+     * doesn't repeat the hero behind it. Found ones are kept in the cache and reused; the
+     * others are read from the title's `/arts` (the show's, for episodes and seasons): one
+     * small request per title, in parallel. Titles with just one background are remembered
+     * for the session, so they aren't asked about every refresh. Failures just mean no
+     * second background.
+     */
+    private suspend fun cardArts(server: PlexServerApi, items: List<PlexItem>): Map<String, String> = coroutineScope {
+        val owners = items.mapNotNull { item ->
+            val owner = if (item.type == "episode" || item.type == "season") item.showKey else item.ratingKey
+            item.artPath?.let { path -> owner?.let { path to it } }
+        }.toMap()
+        // SQLite caps the number of values in one query.
+        val known = owners.keys.chunked(500).flatMap { rows.cardArts(it) }.associate { it.artPath to it.cardArtPath }
+        val found = (owners - known.keys - noCardArt).map { (path, owner) ->
+            async {
+                val other = try {
+                    server.otherArt(owner)
+                } catch (e: IOException) {
+                    return@async null
+                } catch (e: JSONException) {
+                    return@async null
+                }
+                if (other == null) noCardArt.add(path)
+                other?.let { path to it }
+            }
+        }.awaitAll().filterNotNull()
+        known + found
     }
 
     /**
@@ -1124,6 +1167,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         sectionRowJobs.values.forEach { it.cancel() }
         sectionRowJobs.clear()
         lastSectionRows.clear()
+        noCardArt.clear()
         prefs.edit().remove(KEY_SECTIONS).apply()
         closeShow()
         _state.update { it.copy(tab = null, library = LibraryState(hidden = it.library.hidden)) }

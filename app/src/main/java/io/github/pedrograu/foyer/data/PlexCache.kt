@@ -31,6 +31,7 @@ data class RowItemEntity(
     val artPath: String?,
     val logoPath: String?,
     val stillPath: String?,
+    val cardArtPath: String?,
     val sortTitle: String?,
     val addedAt: Long?,
     val releasedAt: String?,
@@ -56,6 +57,7 @@ data class RowItemEntity(
         artPath = artPath,
         logoPath = logoPath,
         stillPath = stillPath,
+        cardArtPath = cardArtPath,
         sortTitle = sortTitle,
         addedAt = addedAt,
         releasedAt = releasedAt,
@@ -84,6 +86,7 @@ data class RowItemEntity(
             artPath = item.artPath,
             logoPath = item.logoPath,
             stillPath = item.stillPath,
+            cardArtPath = item.cardArtPath,
             sortTitle = item.sortTitle,
             addedAt = item.addedAt,
             releasedAt = item.releasedAt,
@@ -142,11 +145,21 @@ interface RowDao {
     @Query("DELETE FROM row_items WHERE row IN (:rows)")
     suspend fun deleteRows(rows: List<String>)
 
+    /**
+     * The card backgrounds already found for the given main backgrounds. A main background's
+     * path changes when it is replaced on the server, so a stale match can't come back.
+     */
+    @Query("SELECT DISTINCT artPath, cardArtPath FROM row_items WHERE artPath IN (:artPaths) AND cardArtPath IS NOT NULL")
+    suspend fun cardArts(artPaths: List<String>): List<CardArt>
+
     @Query("DELETE FROM row_items")
     suspend fun clear()
 }
 
-@Database(entities = [RowItemEntity::class], version = 5, exportSchema = false)
+/** A main background and the other background shown on its cards. */
+data class CardArt(val artPath: String, val cardArtPath: String)
+
+@Database(entities = [RowItemEntity::class], version = 7, exportSchema = false)
 abstract class PlexCacheDb : RoomDatabase() {
 
     abstract fun rows(): RowDao

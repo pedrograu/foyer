@@ -73,6 +73,13 @@ adding one more source and one more row, without changing the rest.
   instead of leaving part of the previous row showing.
 - Cards are 16:9. Continue Watching shows each show's art; Recently Added shows each new
   episode's own still, so several episodes of one show don't look the same.
+- Where a card shows art, it is **another background than the hero's** when the title has one,
+  so the card doesn't repeat the picture behind it. Each refresh reads `/arts` once for each
+  title (the show's, for episodes) that has no saved one; the find is saved in SQLite next to
+  the main background's path, which changes when that background is replaced. Titles with a
+  single background keep it on their cards too. TheTVDB backgrounds are preferred: its rules
+  keep text off them, while TMDB's can be promo art with the title on it (Plex's `/arts` doesn't
+  say which), so a movie card may still show its title in the picture.
 
 ## Library tabs
 

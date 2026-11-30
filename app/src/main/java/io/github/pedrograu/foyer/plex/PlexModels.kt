@@ -38,6 +38,11 @@ data class PlexItem(
     val artPath: String? = null,
     /** The title's logo (a transparent PNG), for shows and movies that have one. */
     val logoPath: String? = null,
+    /**
+     * Another of the title's backgrounds (for episodes and seasons, the show's), so a row card
+     * doesn't repeat the hero background behind it. Read from `/arts`; null when there is none.
+     */
+    val cardArtPath: String? = null,
     /** An episode's own 16:9 still frame. */
     val stillPath: String? = null,
     /** For episodes and seasons, the show's ratingKey (to open the show, and look up its logo). */
