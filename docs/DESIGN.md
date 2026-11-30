@@ -251,8 +251,21 @@ The app asks only for the `INTERNET` permission.
   (resume point included), and starts a refresh. If the server can't be reached or no longer
   has the title, Foyer says so and doesn't open Plex. "Connecting…" shows only when the
   check takes over 0.7 s. Once online, cards open in Plex right away, with no extra
-  request. Foyer can't tell whether the Plex app itself has found the server yet, so a click
-  made just as Plex starts can still fail there.
+  request.
+- **Plex drops a title it is started with.** When Plex isn't running (often: TVs free its
+  memory), the link that starts it arrives before Plex has connected to the server, which
+  takes it 5–8 s. Plex shows a black screen, then "failed to fetch play queue", and ignores
+  the same link sent again. It happens with any title, and the server is fine: started
+  normally and given the link a few seconds later, Plex plays. Foyer can't see whether Plex
+  is running (no other app's processes are visible, and Plex has no local port), and the
+  server lists a new playback too late to help. What it can see is **audio focus**: a player
+  asks for it about a second after it accepts a title. So `openAndMakeSurePlexPlays` holds
+  audio focus while handing the title over. If no player takes it within 8 s, Foyer reopens
+  Plex on a fresh home screen (`PlexIntents.restartPlex`), waits 2.5 s and sends the title
+  again, at most twice. Coming back to Foyer cancels this. Android blocks opening screens from
+  the background, so this needs "Display over other apps" (`SYSTEM_ALERT_WINDOW`).
+  `foyer.sh install` grants it with `appops`, and `rollback` resets it. Without it, Foyer
+  behaves as before.
 - **Remote shortcut buttons** (YouTube, Prime Video, Apps) do nothing once the stock launcher
   is off. CleanYourTV solves this with an accessibility service; that's a candidate for a
   later iteration.

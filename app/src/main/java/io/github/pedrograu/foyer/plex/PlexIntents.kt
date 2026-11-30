@@ -51,6 +51,18 @@ object PlexIntents {
         return tryStart(context, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    /**
+     * Brings Plex back to a fresh home screen (same process, new screen). Plex started by a
+     * link drops that link while it is still connecting to the server, and then ignores later
+     * links too; after this, a link sent a moment later plays.
+     */
+    fun restartPlex(context: Context): Boolean {
+        val intent = context.packageManager.getLeanbackLaunchIntentForPackage(PLEX_PACKAGE)
+            ?: context.packageManager.getLaunchIntentForPackage(PLEX_PACKAGE)
+            ?: return false
+        return tryStart(context, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    }
+
     private fun tryStart(context: Context, intent: Intent): Boolean =
         try {
             context.startActivity(intent)

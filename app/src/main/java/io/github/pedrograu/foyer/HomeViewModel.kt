@@ -2,7 +2,11 @@ package io.github.pedrograu.foyer
 
 import android.app.Application
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.SystemClock
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import coil.annotation.ExperimentalCoilApi
@@ -26,6 +30,7 @@ import io.github.pedrograu.foyer.weather.WeatherPlace
 import io.github.pedrograu.foyer.net.HttpStatusException
 import io.github.pedrograu.foyer.plex.PlexAccount
 import io.github.pedrograu.foyer.plex.PlexImages
+import io.github.pedrograu.foyer.plex.PlexIntents
 import io.github.pedrograu.foyer.plex.PlexItem
 import io.github.pedrograu.foyer.plex.PlexParsing
 import io.github.pedrograu.foyer.plex.PlexSection
@@ -35,6 +40,7 @@ import io.github.pedrograu.foyer.ui.HeroText
 import io.github.pedrograu.foyer.ui.LibraryIndex
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -50,6 +56,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -212,6 +219,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private var showJob: Job? = null
     /** A title being checked on the server before it opens in Plex (see [play]). */
     private var playJob: Job? = null
+    /** Checks that Plex really started the title just handed to it (see [openAndMakeSurePlexPlays]). */
+    private var playWatchJob: Job? = null
     private var searchJob: Job? = null
     private var episodesJob: Job? = null
     /** The open show page's show and season, which decide which cached rows to watch. */
@@ -458,7 +467,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun play(item: PlexItem, open: (PlexItem) -> Unit) {
         if (status.value == Status.Online) {
-            open(item)
+            openAndMakeSurePlexPlays(item, open)
             return
         }
         if (playJob?.isActive == true) return // already checking a title
@@ -499,9 +508,63 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 titleGone()
                 return@launch
             }
-            open(fresh)
+            openAndMakeSurePlexPlays(fresh, open)
             // The server answers: bring the rows up to date, so the next title opens right away.
             if (refreshJob?.isActive != true) refreshPlex()
+        }
+    }
+
+    /**
+     * Plex started by a link (it wasn't running, e.g. the TV freed its memory) drops the link
+     * while it is still connecting to the server: a black screen, then "failed to fetch play
+     * queue". It then ignores the same link sent again. So Foyer watches whether Plex starts a
+     * player, and if not, gives Plex a fresh home screen, waits a moment, and hands it the title
+     * again.
+     *
+     * A player asks Android for audio focus as soon as it starts loading a title (Plex does about
+     * a second after the link), long before sound plays. So Foyer holds audio focus while handing
+     * the title over and takes losing it as "Plex is playing". Restarting Plex from the
+     * background needs "Display over other apps", which tools/foyer.sh grants; without it Android
+     * refuses and nothing else happens. Coming back to Foyer stops the watching.
+     */
+    private fun openAndMakeSurePlexPlays(item: PlexItem, open: (PlexItem) -> Unit) {
+        playWatchJob?.cancel()
+        playWatchJob = viewModelScope.launch {
+            repeat(PLAY_RETRIES + 1) { attempt ->
+                if (attempt > 0) {
+                    Log.i(TAG, "play ${item.ratingKey}: Plex didn't start a player, restarting it (attempt $attempt)")
+                    if (!PlexIntents.restartPlex(getApplication())) return@launch
+                    delay(PLAY_RESTART_WAIT_MS)
+                }
+                val started = openAndWaitForPlayer { open(item) }
+                Log.i(TAG, "play ${item.ratingKey}: attempt $attempt, player started=$started")
+                if (started != false) return@launch // started, or no way to tell
+            }
+        }
+    }
+
+    /**
+     * Runs [open] while holding audio focus, and waits for a player to take the focus: true if
+     * one did within [PLAY_CONFIRM_MS], false if not, null if Foyer couldn't get focus to watch.
+     */
+    private suspend fun openAndWaitForPlayer(open: () -> Unit): Boolean? {
+        val audio = getApplication<Application>().getSystemService(AudioManager::class.java)
+        val taken = CompletableDeferred<Unit>()
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                    .build(),
+            )
+            .setOnAudioFocusChangeListener { change -> if (change < 0) taken.complete(Unit) }
+            .build()
+        val watching = audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        return try {
+            open()
+            if (watching) withTimeoutOrNull(PLAY_CONFIRM_MS) { taken.await() } != null else null
+        } finally {
+            audio.abandonAudioFocusRequest(request)
         }
     }
 
@@ -852,6 +915,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onResume() {
+        playWatchJob?.cancel() // back in Foyer: whatever Plex did, don't reopen it
         loadApps()
         refreshWeather()
         // A refresh already running (e.g. started by Home on the remote) isn't restarted.
@@ -1094,6 +1158,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         const val REFRESH_INTERVAL_MS = 2 * 60 * 1000L
         /** How long a check before playing may take before Foyer says it is connecting. */
         const val PLAY_CHECK_NOTICE_DELAY_MS = 700L
+        /** How long Plex may take to start a player for a title (it takes 1–2 s) before Foyer
+         *  gives it a fresh start. */
+        const val PLAY_CONFIRM_MS = 8_000L
+        /** After a fresh Plex home screen, how long before handing it the title again. */
+        const val PLAY_RESTART_WAIT_MS = 2_500L
+        const val PLAY_RETRIES = 2
+        private const val TAG = "Foyer"
         const val LIBRARY_REFRESH_MS = 30 * 60 * 1000L
         const val SEARCH_DELAY_MS = 400L
         const val KEY_WEATHER_PLACE = "weather_place"

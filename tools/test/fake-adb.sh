@@ -46,5 +46,6 @@ case "$*" in
   "cmd role add-role-holder --user 0 android.app.role.HOME "*) p="${!#}"; echo "$p" > "$D/home"; echo "home $p" >> "$D/log" ;;
   "dumpsys wifi") echo "  ID: 0 SSID: \"Home\" cname=$(cat "$D/wifi_owner") ..." ;;
   "am start "*) echo "Starting: Intent" ;;
+  "appops set "*) shift 2; echo "appops $*" >> "$D/log" ;;
   *) echo "fake adb: unsupported shell $*" >&2; exit 1 ;;
 esac

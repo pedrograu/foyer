@@ -207,6 +207,17 @@ cmd_check() {
   return 0
 }
 
+# Foyer hands titles to Plex; when Plex was not running it drops them, and Foyer restarts it
+# from the background. Android allows that only to apps with "Display over other apps", which a
+# TV can grant only over adb. Not essential: without it Foyer still works, minus the restart.
+allow_background_starts() {
+  if sh_ appops set "$PKG" SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1; then
+    ok "Allowed Foyer to reopen Plex when Plex drops a title"
+  else
+    warn "Couldn't allow Foyer to reopen Plex; titles may sometimes open to a black screen"
+  fi
+}
+
 cmd_install() {
   require_device
   local apk="${1:-$(default_apk)}"
@@ -216,6 +227,7 @@ cmd_install() {
   local out
   out="$(a install -r "$apk" 2>&1 || true)"
   if [[ "$out" == *Success* ]]; then
+    allow_background_starts
     ok "Foyer installed. Open it from the Apps list to try it (Home is unchanged)."
   elif [[ "$out" == *INSTALL_FAILED_UPDATE_INCOMPATIBLE* ]]; then
     die "This APK is signed with a different key than the installed one. Run '$0 rollback --uninstall' first (you'll need to sign in to Plex again)."
@@ -284,6 +296,8 @@ cmd_rollback() {
 
   if (( uninstall )); then
     a uninstall "$PKG" >/dev/null 2>&1 && ok "Uninstalled Foyer" || warn "Foyer was not installed"
+  else
+    sh_ appops set "$PKG" SYSTEM_ALERT_WINDOW default >/dev/null 2>&1 || true
   fi
   go_home
   ok "Home app is now $(home_app)"

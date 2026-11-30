@@ -3,6 +3,10 @@
 
     <!-- Needed only to talk to plex.tv (sign-in) and your Plex Media Server. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Granted by tools/foyer.sh over adb, never drawn with: Android lets an app holding it
+         open screens from the background, which Foyer needs to restart Plex when Plex drops a
+         title it was started with (see HomeViewModel.openAndMakeSurePlexPlays). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
