@@ -43,18 +43,49 @@ class WeatherParsingTest {
     }
 
     @Test
-    fun theForecastStartsNow() {
+    fun theForecastStartsToday() {
         val now = WeatherNow(
             10.0, 0, isDay = true, fahrenheit = false, fetchedAt = 0,
             days = listOf(WeatherDay("2026-11-27", 0, 12.0, 3.0, 0.0, 0), WeatherDay("2026-11-28", 0, 13.0, 4.0, 0.0, 0)),
             hours = listOf("2026-11-27T22:00", "2026-11-27T23:00", "2026-11-28T00:00").map { WeatherHour(it, 0, 0.0) },
         )
-        // Read at 22:10, looked at 23:40: the 22:00 hour is gone, 23:00 is the current one.
-        val later = now.upcoming("2026-11-27T23:40:12.345")
-        assertEquals(listOf("2026-11-27T23:00", "2026-11-28T00:00"), later.hours.map { it.time })
+        // Looked at later the same day: every hour of today stays, the screen fades the ones gone.
+        val later = now.fromToday("2026-11-27T23:40:12.345")
+        assertEquals(listOf("2026-11-27T22:00", "2026-11-27T23:00", "2026-11-28T00:00"), later.hours.map { it.time })
         assertEquals(listOf("2026-11-27", "2026-11-28"), later.days.map { it.date })
-        // After midnight, yesterday is gone too.
-        assertEquals(listOf("2026-11-28"), now.upcoming("2026-11-28T00:05").days.map { it.date })
+        // After midnight, yesterday and its hours are gone.
+        val tomorrow = now.fromToday("2026-11-28T00:05")
+        assertEquals(listOf("2026-11-28"), tomorrow.days.map { it.date })
+        assertEquals(listOf("2026-11-28T00:00"), tomorrow.hours.map { it.time })
+        assertEquals(listOf("2026-11-27T22:00", "2026-11-27T23:00"), now.hoursOn("2026-11-27").map { it.time })
+    }
+
+    @Test
+    fun readsTheDetails() {
+        val json = """{"current":{"temperature_2m":12.0,"apparent_temperature":9.6,"relative_humidity_2m":81,
+              "wind_speed_10m":18.4,"weather_code":3,"is_day":0},
+            "daily":{"time":["2026-11-27"],"weather_code":[3],"temperature_2m_max":[13.0],"temperature_2m_min":[6.0],
+              "precipitation_sum":[0.0],"precipitation_probability_max":[5],"sunrise":["2026-11-27T07:48"],
+              "sunset":["2026-11-27T17:14"],"wind_speed_10m_max":[24.1],"uv_index_max":[null]},
+            "hourly":{"time":["2026-11-27T00:00","2026-11-27T01:00"],"temperature_2m":[8.1,null],
+              "weather_code":[3,61],"is_day":[0,0],"precipitation_probability":[0,40],"precipitation":[0.0,0.2]}}"""
+        val now = WeatherParsing.now(json, fahrenheit = false, fetchedAt = 0)
+        assertEquals(9.6, now.feelsLike)
+        assertEquals(81, now.humidity)
+        assertEquals(18.4, now.wind)
+        assertEquals("km/h", now.windUnit)
+        assertEquals(
+            WeatherDay("2026-11-27", 3, 13.0, 6.0, 0.0, 5, sunrise = "2026-11-27T07:48", sunset = "2026-11-27T17:14", windMax = 24.1, uvMax = null),
+            now.days.single(),
+        )
+        assertEquals(
+            listOf(
+                WeatherHour("2026-11-27T00:00", 0, 0.0, temperature = 8.1, code = 3, isDay = false),
+                WeatherHour("2026-11-27T01:00", 40, 0.2, temperature = null, code = 61, isDay = false),
+            ),
+            now.hours,
+        )
+        assertEquals(Sky.RAIN, now.hours[1].sky)
     }
 
     @Test
@@ -106,6 +137,12 @@ class WeatherParsingTest {
             hours = listOf(WeatherHour("2026-11-27T15:00", 60, 0.4), WeatherHour("2026-11-27T16:00", null, 0.0)),
         )
         assertEquals(now, WeatherParsing.decodeNow(WeatherParsing.encodeNow(now)))
+        val detailed = now.copy(
+            feelsLike = 10.1, humidity = 77, wind = 12.0,
+            days = listOf(WeatherDay("2026-11-27", 63, 13.0, 4.0, 2.5, 60, "2026-11-27T07:48", "2026-11-27T17:14", 30.2, 1.4)),
+            hours = listOf(WeatherHour("2026-11-27T15:00", 60, 0.4, 12.2, 63, isDay = true), WeatherHour("2026-11-27T22:00", null, 0.0, isDay = false)),
+        )
+        assertEquals(detailed, WeatherParsing.decodeNow(WeatherParsing.encodeNow(detailed)))
         // A reading saved before the forecast existed isn't trusted: read again instead.
         assertNull(WeatherParsing.decodeNow("""{"t":12.5,"sky":"RAIN","day":true,"f":false,"at":99}"""))
         assertNull(WeatherParsing.decodeNow("not json"))

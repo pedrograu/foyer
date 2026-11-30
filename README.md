@@ -16,8 +16,8 @@ A small, ad-free home screen for Android TV and Google TV, built around Plex.
   beginning, mark it watched or unwatched, or go to its show.
 - **TV inputs**: on TVs with HDMI inputs, switch to them from the menu (☰ → Inputs).
 - **Your apps**: your favourites as icons in the top bar, and all of them in a row.
-- **The weather** by the clock; click it for the rain over the next 24 hours and the next 7
-  days. The city is guessed from your internet address; set yours in Menu → Foyer settings →
+- **The weather** by the clock; click it for a full-screen forecast: move through the next 7
+  days to see each one hour by hour, with rain, wind, UV, sunrise and sunset. The city is guessed from your internet address; set yours in Menu → Foyer settings →
   Weather.
 - **Nothing else**: no ads, no Google recommendations, no tracking. It talks to `plex.tv` (to
   sign in), your own Plex server, and, for the weather, Open-Meteo and ipapi.co (no account,
@@ -103,8 +103,8 @@ Settings button or the remote's settings button.
 | **Sign in** with a code at plex.tv/link: no password typed on the TV. | **Signed out**: apps still work; one button to connect Plex. |
 | ![A library tab: the focused movie's title and background art above its Continue Watching and Recently Added rows](docs/images/library.png) | ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) |
 | **A library tab**: its own rows, then everything A–Z, with filters and a letter strip. | **Server off**: rows, artwork and backgrounds come from the local cache. |
-| ![A show page: the show's details, a "Resume S2 · E5" button, season pills and the season's episodes](docs/images/show.png) | ![The forecast panel: light rain at 14°, a bar chart of the chance of rain for each of the next 24 hours, and seven days with icons, highs and lows, and rain](docs/images/weather.png) |
-| **A show page**: resume with one button, or pick a season and an episode. | **The forecast**: click the weather by the clock for the next 24 hours of rain and the next 7 days. |
+| ![A show page: the show's details, a "Resume S2 · E5" button, season pills and the season's episodes](docs/images/show.png) | ![The weather screen: light rain at 14° over a rainy sky, details for rain, wind, humidity, UV, sunrise and sunset, today's temperature curve with rain bars and a "Now" line, and a strip of seven days](docs/images/weather.png) |
+| **A show page**: resume with one button, or pick a season and an episode. | **The weather**: click the weather by the clock, then Left and Right to move through the week. |
 
 The pictures are rendered from the app's real code. Titles and artwork are sample data.
 

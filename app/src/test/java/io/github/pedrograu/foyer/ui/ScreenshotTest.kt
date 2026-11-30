@@ -133,13 +133,10 @@ class ScreenshotTest {
         HomeScreen(HomeState(apps = apps, weather = weather, plex = ready(offline = true), library = library()), noActions, clock = clock)
     }
 
-    /** The forecast panel, opened from the weather by the clock, over the home screen. */
+    /** The weather screen, opened from the weather by the clock, on a showery afternoon. */
     @Test
     fun weather() = snap {
-        androidx.compose.foundation.layout.Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-            HomeScreen(HomeState(apps = apps, weather = forecast, plex = ready(), library = library()), noActions, clock = clock)
-            WeatherForecastPanel(forecast, "Lisbon")
-        }
+        WeatherScreen(forecast, "Lisbon", localTime = "2026-11-20T15:40")
     }
 
     @Test
@@ -194,23 +191,34 @@ class ScreenshotTest {
 
     private val weather = WeatherNow(14.2, 2, isDay = true, fahrenheit = false, fetchedAt = 0)
 
-    /** A showery afternoon and a mixed week, so the rain chart and every column have something to show. */
-    private val forecast = WeatherNow(
-        13.6, 61, isDay = true, fahrenheit = false, fetchedAt = 0,
-        days = listOf(
-            WeatherDay("2026-11-20", 61, 15.2, 9.1, 4.2, 80),
-            WeatherDay("2026-11-21", 3, 14.0, 8.4, 0.3, 30),
-            WeatherDay("2026-11-22", 2, 16.1, 8.0, 0.0, 10),
-            WeatherDay("2026-11-23", 0, 17.4, 7.2, 0.0, 0),
-            WeatherDay("2026-11-24", 0, 18.0, 8.1, 0.0, 0),
-            WeatherDay("2026-11-25", 81, 14.6, 9.9, 6.8, 90),
-            WeatherDay("2026-11-26", 95, 13.2, 9.0, 12.4, 85),
-        ),
-        hours = listOf(60, 75, 85, 80, 55, 35, 20, 10, 5, 5, 0, 0, 0, 0, 5, 10, 15, 20, 30, 25, 15, 10, 5, 0).mapIndexed { i, chance ->
-            val hour = (20 + i) % 24
-            WeatherHour("2026-11-${if (20 + i < 24) 20 else 21}T%02d:00".format(hour), chance, if (chance >= 55) 0.4 + chance / 100.0 else 0.0)
-        },
-    )
+    /** A showery afternoon and a mixed week, so the chart and every day have something to show. */
+    private val forecast: WeatherNow by lazy {
+        val days = listOf(
+            WeatherDay("2026-11-20", 61, 15.2, 9.1, 4.2, 80, "2026-11-20T07:38", "2026-11-20T17:20", 22.0, 1.6),
+            WeatherDay("2026-11-21", 3, 14.0, 8.4, 0.3, 30, "2026-11-21T07:39", "2026-11-21T17:19", 15.0, 1.9),
+            WeatherDay("2026-11-22", 2, 16.1, 8.0, 0.0, 10, "2026-11-22T07:40", "2026-11-22T17:19", 11.0, 2.4),
+            WeatherDay("2026-11-23", 0, 17.4, 7.2, 0.0, 0, "2026-11-23T07:41", "2026-11-23T17:18", 9.0, 2.8),
+            WeatherDay("2026-11-24", 0, 18.0, 8.1, 0.0, 0, "2026-11-24T07:42", "2026-11-24T17:18", 8.0, 2.9),
+            WeatherDay("2026-11-25", 81, 14.6, 9.9, 6.8, 90, "2026-11-25T07:43", "2026-11-25T17:17", 31.0, 1.2),
+            WeatherDay("2026-11-26", 95, 13.2, 9.0, 12.4, 85, "2026-11-26T07:44", "2026-11-26T17:17", 44.0, 0.9),
+        )
+        // Today's rain comes through in the afternoon; the temperature follows a day's curve.
+        val rain = listOf(0, 0, 0, 0, 5, 5, 10, 10, 15, 20, 25, 35, 50, 65, 80, 85, 75, 55, 35, 20, 10, 5, 5, 0)
+        val hours = days.flatMapIndexed { d, day ->
+            (0 until 24).map { h ->
+                val warmth = (1 - kotlin.math.cos((h - 3) / 24.0 * 2 * Math.PI)) / 2 // 0 at 3:00, 1 at 15:00
+                val chance = if (d == 0) rain[h] else (day.rainChance ?: 0) * (if (h in 10..18) 1 else 0) / 2
+                WeatherHour(
+                    "${day.date}T%02d:00".format(h), chance, if (chance >= 55) 0.4 + chance / 100.0 else 0.0,
+                    temperature = day.low + (day.high - day.low) * warmth,
+                    code = if (chance >= 50) day.code.coerceAtLeast(61) else if (d == 0 && h < 11) 2 else day.code,
+                    isDay = h in 8..17,
+                )
+            }
+        }
+        WeatherNow(13.6, 61, isDay = true, fahrenheit = false, fetchedAt = 0, days = days, hours = hours,
+            feelsLike = 11.9, humidity = 84, wind = 17.0)
+    }
 
     private val clock = Calendar.getInstance().apply { set(2026, Calendar.NOVEMBER, 20, 20, 45, 0) }.time
 

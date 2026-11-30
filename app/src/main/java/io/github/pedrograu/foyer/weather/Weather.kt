@@ -36,31 +36,66 @@ data class WeatherNow(
     val fetchedAt: Long,
     val days: List<WeatherDay> = emptyList(),
     val hours: List<WeatherHour> = emptyList(),
+    /** How warm it feels, with wind and humidity. Null in readings saved by an older Foyer. */
+    val feelsLike: Double? = null,
+    /** Relative humidity, %. */
+    val humidity: Int? = null,
+    /** Wind speed, in [windUnit]. */
+    val wind: Double? = null,
 ) {
     val sky: Sky get() = WeatherParsing.sky(code)
     val description: String get() = WeatherParsing.description(code)
     val degrees: String get() = degrees(temperature)
     val rainUnit: String get() = if (fahrenheit) "in" else "mm"
+    val windUnit: String get() = if (fahrenheit) "mph" else "km/h"
+
+    /** The hours of [date] (e.g. 2026-11-27), in order. */
+    fun hoursOn(date: String): List<WeatherHour> = hours.filter { it.time.startsWith(date) }
 
     /**
-     * The forecast from [localTime] on (e.g. 2026-11-27T15:40, the place's time now): a reading
-     * saved a while ago would otherwise start with hours and days already gone. The time is
-     * passed in, not read here, so this stays pure and its tests never depend on the date.
+     * The days from [localTime]'s date on, keeping every hour of them: the weather screen shows
+     * today's hours already gone too, faded, so the day reads as a whole.
      */
-    fun upcoming(localTime: String): WeatherNow {
-        val hour = localTime.take(13) // 2026-11-27T15
-        val date = localTime.take(10) // 2026-11-27
-        return copy(hours = hours.filter { it.time.take(13) >= hour }, days = days.filter { it.date >= date })
+    fun fromToday(localTime: String): WeatherNow {
+        val date = localTime.take(10)
+        return copy(hours = hours.filter { it.time.take(10) >= date }, days = days.filter { it.date >= date })
     }
 }
 
-/** One day of the forecast. [date] is the place's local date, e.g. 2026-11-27. */
-data class WeatherDay(val date: String, val code: Int, val high: Double, val low: Double, val rain: Double, val rainChance: Int?) {
+/**
+ * One day of the forecast. [date] is the place's local date, e.g. 2026-11-27; [sunrise] and
+ * [sunset] are local times like 2026-11-27T07:48. [windMax] is in the reading's wind unit.
+ */
+data class WeatherDay(
+    val date: String,
+    val code: Int,
+    val high: Double,
+    val low: Double,
+    val rain: Double,
+    val rainChance: Int?,
+    val sunrise: String? = null,
+    val sunset: String? = null,
+    val windMax: Double? = null,
+    val uvMax: Double? = null,
+) {
     val sky: Sky get() = WeatherParsing.sky(code)
+    val description: String get() = WeatherParsing.description(code)
 }
 
-/** One hour of rain in the forecast. [time] is the place's local time, e.g. 2026-11-27T15:00. */
-data class WeatherHour(val time: String, val rainChance: Int?, val rain: Double)
+/**
+ * One hour of the forecast. [time] is the place's local time, e.g. 2026-11-27T15:00.
+ * [temperature] and [code] are null in readings saved by an older Foyer.
+ */
+data class WeatherHour(
+    val time: String,
+    val rainChance: Int?,
+    val rain: Double,
+    val temperature: Double? = null,
+    val code: Int? = null,
+    val isDay: Boolean = true,
+) {
+    val sky: Sky? get() = code?.let(WeatherParsing::sky)
+}
 
 fun degrees(temperature: Double): String = "${temperature.roundToInt()}°"
 
@@ -122,8 +157,17 @@ object WeatherParsing {
             fetchedAt = fetchedAt,
             days = root.optJSONObject("daily")?.let(::days).orEmpty(),
             hours = root.optJSONObject("hourly")?.let(::hours).orEmpty(),
+            feelsLike = current.optDoubleOrNull("apparent_temperature"),
+            humidity = current.optDoubleOrNull("relative_humidity_2m")?.roundToInt(),
+            wind = current.optDoubleOrNull("wind_speed_10m"),
         )
     }
+
+    private fun JSONObject.optDoubleOrNull(key: String): Double? = if (has(key) && !isNull(key)) getDouble(key) else null
+
+    private fun org.json.JSONArray?.doubleAt(i: Int): Double? = this?.takeUnless { i >= it.length() || it.isNull(i) }?.getDouble(i)
+    private fun org.json.JSONArray?.intAt(i: Int): Int? = this?.takeUnless { i >= it.length() || it.isNull(i) }?.getInt(i)
+    private fun org.json.JSONArray?.stringAt(i: Int): String? = this?.takeUnless { i >= it.length() || it.isNull(i) }?.getString(i)
 
     private fun days(daily: JSONObject): List<WeatherDay> {
         val time = daily.optJSONArray("time") ?: return emptyList()
@@ -132,6 +176,10 @@ object WeatherParsing {
         val low = daily.optJSONArray("temperature_2m_min")
         val rain = daily.optJSONArray("precipitation_sum")
         val chance = daily.optJSONArray("precipitation_probability_max")
+        val sunrise = daily.optJSONArray("sunrise")
+        val sunset = daily.optJSONArray("sunset")
+        val wind = daily.optJSONArray("wind_speed_10m_max")
+        val uv = daily.optJSONArray("uv_index_max")
         return (0 until time.length()).mapNotNull { i ->
             // A day without temperatures (the far end of some forecasts) is left out.
             if (high == null || low == null || high.isNull(i) || low.isNull(i)) return@mapNotNull null
@@ -142,6 +190,10 @@ object WeatherParsing {
                 low = low.getDouble(i),
                 rain = rain?.takeUnless { it.isNull(i) }?.getDouble(i) ?: 0.0,
                 rainChance = chance?.takeUnless { it.isNull(i) }?.getInt(i),
+                sunrise = sunrise.stringAt(i),
+                sunset = sunset.stringAt(i),
+                windMax = wind.doubleAt(i),
+                uvMax = uv.doubleAt(i),
             )
         }
     }
@@ -150,11 +202,17 @@ object WeatherParsing {
         val time = hourly.optJSONArray("time") ?: return emptyList()
         val chance = hourly.optJSONArray("precipitation_probability")
         val rain = hourly.optJSONArray("precipitation")
+        val temperature = hourly.optJSONArray("temperature_2m")
+        val code = hourly.optJSONArray("weather_code")
+        val isDay = hourly.optJSONArray("is_day")
         return (0 until time.length()).map { i ->
             WeatherHour(
                 time = time.getString(i),
                 rainChance = chance?.takeUnless { it.isNull(i) }?.getInt(i),
                 rain = rain?.takeUnless { it.isNull(i) }?.getDouble(i) ?: 0.0,
+                temperature = temperature.doubleAt(i),
+                code = code.intAt(i),
+                isDay = isDay.intAt(i)?.let { it == 1 } ?: true,
             )
         }
     }
@@ -204,12 +262,16 @@ object WeatherParsing {
     fun encodeNow(now: WeatherNow): String = JSONObject()
         .put("t", now.temperature).put("code", now.code).put("day", now.isDay)
         .put("f", now.fahrenheit).put("at", now.fetchedAt)
+        .put("feels", now.feelsLike ?: JSONObject.NULL).put("hum", now.humidity ?: JSONObject.NULL).put("wind", now.wind ?: JSONObject.NULL)
         .put("days", org.json.JSONArray(now.days.map { d ->
             JSONObject().put("date", d.date).put("code", d.code).put("hi", d.high).put("lo", d.low)
                 .put("rain", d.rain).put("chance", d.rainChance ?: JSONObject.NULL)
+                .put("rise", d.sunrise ?: JSONObject.NULL).put("set", d.sunset ?: JSONObject.NULL)
+                .put("wind", d.windMax ?: JSONObject.NULL).put("uv", d.uvMax ?: JSONObject.NULL)
         }))
         .put("hours", org.json.JSONArray(now.hours.map { h ->
             JSONObject().put("time", h.time).put("chance", h.rainChance ?: JSONObject.NULL).put("rain", h.rain)
+                .put("t", h.temperature ?: JSONObject.NULL).put("code", h.code ?: JSONObject.NULL).put("day", h.isDay)
         }))
         .toString()
 
@@ -228,17 +290,26 @@ object WeatherParsing {
                 (0 until a.length()).map { i ->
                     val d = a.getJSONObject(i)
                     WeatherDay(d.getString("date"), d.getInt("code"), d.getDouble("hi"), d.getDouble("lo"),
-                        d.getDouble("rain"), d.takeUnless { it.isNull("chance") }?.getInt("chance"))
+                        d.getDouble("rain"), d.takeUnless { it.isNull("chance") }?.getInt("chance"),
+                        sunrise = d.optStringOrNull("rise"), sunset = d.optStringOrNull("set"),
+                        windMax = d.optDoubleOrNull("wind"), uvMax = d.optDoubleOrNull("uv"))
                 }
             }.orEmpty(),
             hours = hours?.let { a ->
                 (0 until a.length()).map { i ->
                     val h = a.getJSONObject(i)
-                    WeatherHour(h.getString("time"), h.takeUnless { it.isNull("chance") }?.getInt("chance"), h.getDouble("rain"))
+                    WeatherHour(h.getString("time"), h.takeUnless { it.isNull("chance") }?.getInt("chance"), h.getDouble("rain"),
+                        temperature = h.optDoubleOrNull("t"), code = h.takeUnless { it.isNull("code") || !it.has("code") }?.getInt("code"),
+                        isDay = h.optBoolean("day", true))
                 }
             }.orEmpty(),
+            feelsLike = o.optDoubleOrNull("feels"),
+            humidity = o.takeUnless { !it.has("hum") || it.isNull("hum") }?.getInt("hum"),
+            wind = o.optDoubleOrNull("wind"),
         )
     }.getOrNull()
+
+    private fun JSONObject.optStringOrNull(key: String): String? = if (has(key) && !isNull(key)) getString(key) else null
 }
 
 /**
@@ -253,13 +324,15 @@ class WeatherApi(private val http: OkHttpClient) {
         val url = "https://api.open-meteo.com/v1/forecast".toHttpUrl().newBuilder()
             .addQueryParameter("latitude", "%.3f".format(java.util.Locale.ROOT, place.latitude))
             .addQueryParameter("longitude", "%.3f".format(java.util.Locale.ROOT, place.longitude))
-            .addQueryParameter("current", "temperature_2m,weather_code,is_day")
-            .addQueryParameter("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max")
-            .addQueryParameter("hourly", "precipitation_probability,precipitation")
+            .addQueryParameter("current", "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day")
+            .addQueryParameter("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum," +
+                "precipitation_probability_max,sunrise,sunset,wind_speed_10m_max,uv_index_max")
+            // Every hour of the 7 days, from midnight today: the weather screen shows each day whole.
+            .addQueryParameter("hourly", "temperature_2m,weather_code,is_day,precipitation_probability,precipitation")
             .addQueryParameter("forecast_days", "7")
-            .addQueryParameter("forecast_hours", "24")
             .addQueryParameter("temperature_unit", if (fahrenheit) "fahrenheit" else "celsius")
             .addQueryParameter("precipitation_unit", if (fahrenheit) "inch" else "mm")
+            .addQueryParameter("wind_speed_unit", if (fahrenheit) "mph" else "kmh")
             .addQueryParameter("timezone", "auto")
             .build()
         return WeatherParsing.now(get(url.toString()), fahrenheit, now)

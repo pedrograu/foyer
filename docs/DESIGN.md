@@ -144,13 +144,26 @@ adding one more source and one more row, without changing the rest.
   locates); Open-Meteo gets the place's coordinates, rounded to about 100 m, or the typed city
   name. No Plex token or account detail goes to either: `PlexAuthInterceptor` only adds the
   token for the Plex server's host.
-- **Forecast panel** (`ui/WeatherForecast.kt`): clicking the weather opens the sky now with an
-  animated icon, a bar chart of the next 24 hours (bar height = chance of rain; bright bars =
-  rain expected), and the next 7 days (icon, high / low, chance and amount of rain; inches
-  where °F is used). It comes in the same Open-Meteo request (`daily` + `hourly`), so it opens
-  at once and offline. Hours and days already past are dropped (`WeatherNow.upcoming`, given
-  the time rather than reading the clock, so its tests don't depend on the date).
-- **Animation only in the panel**: rain falls, snow drifts, rays turn, clouds drift, lightning
+- **Weather screen** (`ui/WeatherScreen.kt`): clicking the weather opens a full-screen view
+  (a focusable `Popup`, so focus stays in it and Back closes it). A strip of the next 7 days
+  sits at the bottom; the day in focus fills the screen above: a large animated icon, the
+  temperature (today: now, feels like, high and low; other days: high / low), up to six
+  details (rain chance and amount, wind, humidity, UV index, sunrise, sunset) and an
+  hour-by-hour chart: a smooth temperature curve, the chance of rain as bars (bright when rain
+  is actually forecast), and the sky every 3 hours. On today, hours already gone are faded and
+  a line marks now. Each day card has a bar placing its low–high within the week's range.
+- **Moving between days**: the headline slides in from the side it was reached from, the chart
+  morphs from the old day's shape into the new one's, and the background's sky gradient fades
+  to the new day's weather. The background also has a slow ambient layer: rain streaks, snow,
+  drifting fog or cloud, a glow of sun, stars on a clear night, flashes in a storm. It is one
+  `Canvas` with a fixed set of particles, and it's drawn only while the screen is open.
+- **Data**: all of it comes in the same Open-Meteo request (`current`, `daily`, and `hourly` for
+  all 7 days from midnight today), so the screen opens at once and offline. Wind is in mph
+  where °F is used, else km/h. `WeatherNow.fromToday` drops the days already past but keeps
+  every hour of today. It is given the time rather than reading the clock, so its tests don't
+  depend on the date. Readings saved by an older Foyer lack the new fields (they're nullable)
+  and only show what they have, until the next refresh.
+- **Animated icons only in the weather screen**: rain falls, snow drifts, rays turn, clouds drift, lightning
   flashes, in a 2.4 s loop that matches at both ends. The icon by the clock stays still: a
   moving icon on the home screen would pull the eye from the artwork and redraw the screen
   continuously on weak TVs.

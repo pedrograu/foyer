@@ -447,7 +447,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
 
         if (showingForecast) {
             state.weather?.let { now ->
-                WeatherForecastPopup(now, state.weatherPlace?.name, onDismiss = {
+                WeatherScreenPopup(now, state.weatherPlace?.name, onDismiss = {
                     showingForecast = false
                     focusOn("weather")
                 })

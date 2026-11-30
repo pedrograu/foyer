@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,17 +52,19 @@ internal val RAIN = Color(0xFF8CC8FF)
 
 /**
  * The same icon, moving: rain falls, snow drifts, the sun's rays turn, clouds drift, lightning
- * flashes. Only for the forecast panel: on the home screen it would distract from the artwork
+ * flashes. Only for the weather screen: on the home screen it would distract from the artwork
  * and redraw the screen all the time on weak TVs.
  */
 @Composable
 internal fun AnimatedWeatherIcon(sky: Sky, isDay: Boolean, size: Dp) {
-    val phase by rememberInfiniteTransition(label = "weather").animateFloat(
+    val raw = rememberInfiniteTransition(label = "weather").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(durationMillis = 2400, easing = LinearEasing), RepeatMode.Restart),
         label = "phase",
     )
+    // At most 30 fps, like the sky behind it (see SkyBackground).
+    val phase by remember { derivedStateOf { stepped(raw.value, 2400) } }
     WeatherIcon(sky, isDay, size, phase, moving = true)
 }
 
