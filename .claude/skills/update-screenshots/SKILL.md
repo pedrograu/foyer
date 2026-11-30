@@ -33,14 +33,18 @@ artwork.
    | `show` | `docs/images/show.png` |
    | `weather` | `docs/images/weather.png` |
 
-4. **Convert the animation** to a looping GIF (keep it under about 2 MB):
+4. **Convert the animation** to a looping GIF with the script next to this skill. It needs only
+   Python 3 and Pillow (`python3 -m pip install Pillow` if `python3 -c "import PIL"` fails); no
+   ffmpeg. Keep the result under about 2 MB:
    ```bash
-   ffmpeg -y -i app/src/test/snapshots/videos/*heroTransitions_hero.png \
-     -vf "fps=12,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
-     -loop 0 docs/images/home.gif
+   python3 -I .claude/skills/update-screenshots/apng_to_gif.py \
+     app/src/test/snapshots/videos/*heroTransitions_hero.png docs/images/home.gif --frames /tmp/foyer-frames
    ```
-   Extract a few frames (`ffmpeg -i … frames/f%03d.png`) to check the transitions actually
-   play: focus moves, the background cross-fades, and the Apps row clears it.
+   `--frames` saves every 12th frame: look at a few to check the transitions actually play
+   (focus moves, the background cross-fades, and the Apps row clears it). Too big? Lower
+   `--colors` (default 192) or `--width` (default 800).
+
+   Only re-make the GIF when the home screen changed; the other pictures are plain PNGs.
 
 5. **Screens added or removed?** Add a test to `ScreenshotTest` and a row to the README's
    Screens table, with descriptive alt text.
