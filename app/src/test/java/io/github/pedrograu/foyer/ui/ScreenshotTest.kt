@@ -32,6 +32,7 @@ import com.android.resources.ScreenOrientation
 import io.github.pedrograu.foyer.weather.WeatherDay
 import io.github.pedrograu.foyer.weather.WeatherHour
 import io.github.pedrograu.foyer.weather.WeatherNow
+import io.github.pedrograu.foyer.weather.WeatherPlace
 import io.github.pedrograu.foyer.HomeState
 import io.github.pedrograu.foyer.LibraryState
 import io.github.pedrograu.foyer.SectionContent
@@ -104,6 +105,12 @@ class ScreenshotTest {
     @Test
     fun home() = snap {
         HomeScreen(HomeState(apps = apps, weather = weather, plex = ready(), library = library()), noActions, clock = clock)
+    }
+
+    /** Home with the apps panel pulled down (Up from the top bar, or the remote's Home button). */
+    @Test
+    fun homeApps() = snap {
+        HomeScreen(HomeState(apps = apps, weather = forecast, weatherPlace = WeatherPlace("Lisbon", 38.72, -9.14, "PT", fromInternet = true), plex = ready(), library = library()), noActions, clock = clock, panelAtStart = true)
     }
 
     @Test

@@ -31,7 +31,7 @@ the home screen.
 | `MainActivity` | Registered as `HOME`. Back does nothing on the home screen. |
 | `HomeViewModel` | Loads apps on every resume; refreshes Plex at most every 2 minutes, and on every press of Home on the remote (there is no Refresh button); combines cached rows with the connection status. |
 | `data/PlexCache` | Room database (`row_items` table): titles, summaries, image paths, progress. |
-| `ui/HomeScreen` | Top bar (app icons, menu, clock), hero area (backdrop + details), rows of wide cards, apps row. |
+| `ui/HomeScreen` | Apps panel (weather, favourite apps, menu), top bar (first app, tabs, search, clock), hero area (backdrop + details), rows of wide cards, apps row. |
 | `ui/HeroText` | Metadata line ("S2 · E4 … · TV-14 · 52m · ★ 8.4"), time left. |
 | `apps/AppRepository` | Lists apps with a TV launcher entry, with their 16:9 banners. |
 | `plex/PlexClient` | `PlexAccount` (plex.tv) and `PlexServerApi` (your server). |
@@ -62,11 +62,12 @@ adding one more source and one more row, without changing the rest.
 - The background only changes once focus has **rested 250 ms** on a title, so holding an
   arrow key doesn't load an image per card. Changes cross-fade over 450 ms.
 - Moving onto the Apps row fades back to the plain background and colours.
-- **Top-bar apps** are the user's choice (`TopBarApps`, pure and unit-tested): an ordered
-  list of package names in SharedPreferences. The bar has 6 places; free ones show a **+**
-  that opens a picker of the apps not yet in the bar. Until changed it shows the first 6
-  apps; uninstalled apps drop out. Holding OK on an app enters **edit mode** on its top-bar
-  icon (adding it first if needed): Left/Right move it, Down removes it, OK or Back finish.
+- **Favourite apps** are the user's choice (`TopBarApps`, pure and unit-tested): an ordered
+  list of package names in SharedPreferences. They live in the apps panel (below), which has 6
+  places; free ones show a **+** that opens a picker of the apps not yet in it. Until changed it
+  shows the first 6 apps; uninstalled apps drop out. The first one also sits at the left of
+  the top bar. Holding OK on an app enters **edit mode** on its panel icon (adding it first if
+  needed, and opening the panel): Left/Right move it, Down removes it, OK or Back finish.
   There is deliberately no pop-up menu: the release of the long press would land on its first
   entry. In edit mode an OK release only counts after an OK press made in edit mode.
 - The focused row scrolls to the top of the list, so rows replace each other under the hero
@@ -80,6 +81,27 @@ adding one more source and one more row, without changing the rest.
   single background keep it on their cards too. TheTVDB backgrounds are preferred: its rules
   keep text off them, while TMDB's can be promo art with the title on it (Plex's `/arts` doesn't
   say which), so a movie card may still show its title in the picture.
+
+## Apps panel and the vertical stack
+
+- The screen is a **stack of three layers**, top to bottom: the weather screen, the apps panel
+  (about a third of the screen: the weather now and the next four days, the favourite apps
+  with their names, and ☰), and the home screen. Only one is in focus. **Up** from the top
+  bar brings the panel down; Up from the panel's weather brings the weather screen down.
+  **Down** or **Back** goes the other way, and focus returns to where it came from.
+- The layers **move together**: the panel pushes the whole home screen down by its height,
+  and the weather screen pushes both down by a screen. It is one animated value (0, 1 or 2;
+  320 ms for the panel, 450 ms for the weather) applied as a `graphicsLayer` translation, so
+  nothing is laid out again during the slide. The home screen dims slightly while pushed down.
+- The **Home button** opens Foyer with the panel down and the first app focused: Home then OK
+  opens it. (`MainActivity` counts Home presses in `HomeState.homePresses`; a cold start from
+  Home counts as one.) Coming back from an app with Back leaves the panel closed. Apps that
+  arrive a moment after Home (at start-up) still get focus, until a key is pressed.
+- Focus stays in the open layer: the home screen's focus group refuses entry while the panel
+  is open, and the panel and weather screen refuse exit while open. The refusals stop as soon
+  as a layer starts closing, or moving focus back by code would fail and focus would be lost.
+- Closing the panel after Home focuses the card the hero shows (always on screen), not a
+  row's first card, which may be scrolled away.
 
 ## Library tabs
 
@@ -139,8 +161,8 @@ adding one more source and one more row, without changing the rest.
 
 ## Weather
 
-- The top bar shows the weather now by the clock: a drawn icon (`ui/WeatherIcon.kt`: clear, partly
-  cloudy, cloudy, fog, rain, snow, storm, by day or night) and the temperature, in °F in the
+- The apps panel shows the weather now and the next four days: drawn icons (`ui/WeatherIcon.kt`: clear, partly
+  cloudy, cloudy, fog, rain, snow, storm, by day or night) and temperatures, in °F in the
   countries that use it, otherwise °C. It comes from [Open-Meteo](https://open-meteo.com)
   (`weather/Weather.kt`): free, no account or key, over HTTPS.
 - **Where**: Foyer settings → Weather lets you type a city (Open-Meteo's place search) and pick
@@ -151,8 +173,8 @@ adding one more source and one more row, without changing the rest.
   locates); Open-Meteo gets the place's coordinates, rounded to about 100 m, or the typed city
   name. No Plex token or account detail goes to either: `PlexAuthInterceptor` only adds the
   token for the Plex server's host.
-- **Weather screen** (`ui/WeatherScreen.kt`): clicking the weather opens a full-screen view
-  (a focusable `Popup`, so focus stays in it and Back closes it). A strip of the next 7 days
+- **Weather screen** (`ui/WeatherScreen.kt`): Up from the panel's weather (or OK on it)
+  brings it down as the top layer of the stack (see Apps panel); Down or Back returns. A strip of the next 7 days
   sits at the bottom; the day in focus fills the screen above: a large animated icon, the
   temperature (today: now, feels like, high and low; other days: high / low), up to six
   details (rain chance and amount, wind, humidity, UV index, sunrise, sunset) and an

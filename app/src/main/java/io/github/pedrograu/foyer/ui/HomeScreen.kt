@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class)
+@file:OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 
 package io.github.pedrograu.foyer.ui
 
@@ -7,6 +7,12 @@ import android.graphics.drawable.BitmapDrawable
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -25,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.focusable
@@ -79,6 +86,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
@@ -119,6 +127,7 @@ import io.github.pedrograu.foyer.apps.TvInput
 import io.github.pedrograu.foyer.apps.TopBarApps
 import io.github.pedrograu.foyer.plex.PlexImages
 import kotlinx.coroutines.delay
+import java.time.ZoneId
 import java.util.Date
 
 class HomeActions(
@@ -168,7 +177,7 @@ internal val CARD_SHAPE = RoundedCornerShape(8.dp)
 internal val PILL_SHAPE = RoundedCornerShape(50)
 
 @Composable
-fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
+fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, panelAtStart: Boolean = false) {
     val firstItem = remember { FocusRequester() }
     val plex = state.plex
     val focusTarget = when {
@@ -229,9 +238,52 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
     val focusOn = { key: String? -> refocus = key to System.nanoTime() }
     LaunchedEffect(refocus) {
         val key = refocus?.first ?: return@LaunchedEffect
-        withFrameNanos { }
-        val moved = requesters[key]?.let { runCatching { it.requestFocus() }.isSuccess } ?: false
-        if (!moved) runCatching { firstItem.requestFocus() }
+        // A few frames: the target may be in the apps panel, composed as it starts to open.
+        repeat(4) {
+            withFrameNanos { }
+            if (requesters[key]?.let { runCatching { it.requestFocus() }.isSuccess } == true) return@LaunchedEffect
+        }
+        runCatching { firstItem.requestFocus() }
+    }
+
+    // The apps panel: pulled down over the top of the screen by Up from the top bar, and open
+    // with the first app focused after the remote's Home button, so Home then OK opens it.
+    // Down from its apps, or Back, slides it away and gives focus back to where it was.
+    var panelOpen by remember { mutableStateOf(panelAtStart) }
+    var panelReturn by remember { mutableStateOf<String?>(null) }
+    // Above the panel, the weather screen: Up from the panel's weather (or OK on it) brings it
+    // down the same way; Down or Back sends it back up, to the panel.
+    var weatherOpen by remember { mutableStateOf(false) }
+    val openWeather = { if (state.weather != null) weatherOpen = true }
+    val closeWeather = {
+        weatherOpen = false
+        focusOn("weather")
+    }
+    var focusFirstApp by remember { mutableStateOf(false) }
+    val firstPanelKey = state.topBarApps.firstOrNull()?.let { "top:" + it.packageName } ?: "slot:0"
+    val openPanel = { returnTo: String? ->
+        panelReturn = returnTo
+        panelOpen = true
+    }
+    val closePanel = {
+        panelOpen = false
+        weatherOpen = false
+        focusFirstApp = false
+        // Back where it came from; after Home, the card the hero shows. (The first card of a row
+        // may be scrolled away and gone, and focus left in the closing panel would be lost.)
+        focusOn(panelReturn ?: hero?.let { "poster:" + it.item.ratingKey } ?: "first")
+    }
+    // After Home, the first app takes focus, also when the apps arrive a moment later (as at
+    // start-up, when a + stands in for them at first), until a key is pressed in the panel.
+    LaunchedEffect(state.homePresses) {
+        if (state.homePresses > 0) {
+            weatherOpen = false
+            openPanel(null)
+            focusFirstApp = true
+        }
+    }
+    LaunchedEffect(focusFirstApp, firstPanelKey) {
+        if (focusFirstApp && panelOpen) focusOn(firstPanelKey)
     }
 
     // Top-bar edit mode. Holding OK on an app marks its top-bar icon (adding it first if it
@@ -242,7 +294,6 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
     var picking by remember { mutableStateOf<Int?>(null) } // the free place being filled
     var choosingLibraries by remember { mutableStateOf(false) }
     var inSettings by remember { mutableStateOf(false) }
-    var showingForecast by remember { mutableStateOf(false) }
     var choosingInput by remember { mutableStateOf(false) }
     var titleMenu by remember { mutableStateOf<Poster?>(null) }
     val openTitleMenu: (Poster) -> Unit = { titleMenu = it }
@@ -265,6 +316,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
         }
         okPressed[0] = false
         editing = pkg
+        if (!panelOpen) openPanel("row:$pkg")
         focusOn("top:$pkg")
     }
     val editKey: (AppEntry, KeyEvent) -> Boolean = { app, event ->
@@ -325,23 +377,44 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
     val filters = remember { mutableStateMapOf<String, LibraryFilter>() }
 
     LaunchedEffect(focusTarget) {
-        if (focusTarget != null) {
+        if (focusTarget != null && !panelOpen) {
             withFrameNanos { }
             runCatching { firstItem.requestFocus() }
         }
     }
 
+    // The panel and the screen move together: as the panel comes down from above, it pushes
+    // the whole screen down by its height (the bottom slides off), and both go back up as it
+    // closes. Moved with graphicsLayer, so nothing is laid out again during the slide.
+    // 0: the screen; 1: the panel down; 2: the weather down too. The three are one stack.
+    val level = when {
+        weatherOpen -> 2f
+        panelOpen -> 1f
+        else -> 0f
+    }
+    val stack by animateFloatAsState(level, tween(if (weatherOpen) WEATHER_MS else PANEL_MS, easing = FastOutSlowInEasing), label = "panel")
+    val slide = stack.coerceAtMost(1f)
+    val panelPx = with(LocalDensity.current) { PANEL_HEIGHT.toPx() }
+    val screenPx = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    // How far everything has moved down.
+    val shift = { slide * panelPx + (stack - 1f).coerceAtLeast(0f) * screenPx }
     Box(Modifier.fillMaxSize().drawBehind { drawRect(background.value) }) {
+        Box(Modifier.fillMaxSize().graphicsLayer { translationY = shift() }) {
         if (plex is PlexState.Ready && showPage != null) {
             Backdrop(showPage.show?.backdropUrl, background)
         } else if (plex is PlexState.Ready && state.search == null) {
             Backdrop(hero?.backdropUrl, background)
         }
 
-        Column(Modifier.fillMaxSize().padding(top = 20.dp)) {
-            TopBar(state, actions, clock, editing = editing, onLongPress = startEditing, onEditKey = editKey,
-                onAddApp = { picking = it }, onSettings = { inSettings = true }, onWeather = { showingForecast = true }, onInputs = { choosingInput = true },
-                requester = requester,
+        Column(
+            Modifier
+                .fillMaxSize()
+                .focusProperties { enter = { if (panelOpen) FocusRequester.Cancel else FocusRequester.Default } }
+                .focusGroup()
+                .padding(top = 20.dp),
+        ) {
+            TopBar(state, actions, clock, requester = requester,
+                onUp = { from -> openPanel(from); focusOn(firstPanelKey) },
                 modifier = Modifier.padding(horizontal = MARGIN))
             if (plex is PlexState.Ready && showPage != null) {
                 ShowScreen(showPage, accent, playFocus, actions.openPoster, actions.selectSeason, actions.retryShow,
@@ -427,6 +500,45 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 66.dp, end = MARGIN))
         }
 
+        // Dimmed a little while pushed down, as focus is up in the panel.
+        if (slide > 0f) Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 0.35f * slide)) })
+        }
+
+        // Kept while it slides away, so it leaves with the screen moving back up under it.
+        if (panelOpen || slide > 0f) {
+            Box(Modifier.graphicsLayer { translationY = shift() - panelPx }) {
+            AppsPanel(
+                state, actions, clock, background, open = panelOpen && !weatherOpen, editing = editing, onKey = { focusFirstApp = false },
+                onLongPress = startEditing, onEditKey = editKey,
+                onAddApp = { picking = it }, onSettings = { inSettings = true }, onWeather = openWeather,
+                onInputs = { choosingInput = true }, onClose = closePanel, requester = requester,
+            )
+            }
+        }
+        val now = state.weather
+        if (now != null && (weatherOpen || stack > 1f)) {
+            // The TV's clock, as the place's local time: the place is normally where the TV is.
+            val localTime = remember(weatherOpen) { java.time.LocalDateTime.now().toString() }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { translationY = shift() - panelPx - screenPx }
+                    .onPreviewKeyEvent { e ->
+                        val down = e.type == KeyEventType.KeyDown
+                        when (e.key) {
+                            Key.DirectionDown -> { if (down) closeWeather(); true }
+                            Key.DirectionUp -> true // nothing above
+                            else -> false
+                        }
+                    }
+                    .focusProperties { exit = { if (weatherOpen) FocusRequester.Cancel else FocusRequester.Default } }
+                    .focusGroup(),
+            ) {
+                WeatherScreen(now, state.weatherPlace?.name, localTime)
+            }
+        }
+        BackHandler(enabled = panelOpen && editing == null) { if (weatherOpen) closeWeather() else closePanel() }
+
         titleMenu?.let { poster ->
             TitleMenu(poster, actions, onDismiss = {
                 titleMenu = null
@@ -442,15 +554,6 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null) {
             Popup(alignment = Alignment.TopEnd, offset = IntOffset(-with(LocalDensity.current) { MARGIN.roundToPx() }, 0),
                 onDismissRequest = close, properties = PopupProperties(focusable = true)) {
                 MenuList("Inputs", state.inputs.map { input -> input.label to { close(); actions.switchInput(input) } })
-            }
-        }
-
-        if (showingForecast) {
-            state.weather?.let { now ->
-                WeatherScreenPopup(now, state.weatherPlace?.name, onDismiss = {
-                    showingForecast = false
-                    focusOn("weather")
-                })
             }
         }
 
@@ -745,59 +848,62 @@ private fun RatingBox(text: String) {
     )
 }
 
-/** One line: app icons on the left; status, the menu and the clock on the right. */
+/** How long the apps panel takes to slide in or out. */
+private const val PANEL_MS = 320
+
+/** How long the weather screen takes to come down or go back up: it moves a whole screen. */
+private const val WEATHER_MS = 450
+
+/** The apps panel covers about the top third of the screen. */
+private val PANEL_HEIGHT = 184.dp
+
+/**
+ * The top bar: the first favourite app, Home and the library tabs on the left; search and the
+ * clock on the right. Up from
+ * anywhere on it pulls down the apps panel ([onUp] gets the focus key to come back to); a
+ * small hint above it says so while it has focus.
+ */
 @Composable
 private fun TopBar(
     state: HomeState,
     actions: HomeActions,
     clock: Date?,
-    editing: String?,
-    onLongPress: (AppEntry) -> Unit,
-    onEditKey: (AppEntry, KeyEvent) -> Boolean,
-    onAddApp: (place: Int) -> Unit,
-    onSettings: () -> Unit,
-    onWeather: () -> Unit,
-    onInputs: () -> Unit,
     requester: (String) -> FocusRequester,
+    onUp: (returnTo: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val plex = state.plex
-    Row(modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            val bar = state.topBarApps
-            bar.forEachIndexed { index, app ->
-                key(app.packageName) {
-                    val marked = app.packageName == editing
-                    AppIcon(
-                        app, marked, actions.openApp, onLongPress,
-                        canMoveLeft = index > 0, canMoveRight = index < bar.lastIndex,
-                        Modifier
-                            .focusRequester(requester("top:" + app.packageName))
-                            .onPreviewKeyEvent { if (marked) onEditKey(app, it) else false },
-                    )
-                }
-            }
-            // Free places, each a + that opens the app picker. None while an app is being moved.
-            if (editing == null) {
-                for (place in bar.size until TopBarApps.MAX) {
-                    key("slot:$place") {
-                        FreeSlot(onClick = { onAddApp(place) }, modifier = Modifier.focusRequester(requester("slot:$place")))
+    var focusedKey by remember { mutableStateOf<String?>(null) }
+    var hasFocus by remember { mutableStateOf(false) }
+    val track = { key: String -> Modifier.focusRequester(requester(key)).onFocusChanged { if (it.isFocused) focusedKey = key } }
+    Box(modifier.fillMaxWidth().height(40.dp)) {
+        if (hasFocus) PanelHint(Modifier.align(Alignment.TopCenter).padding(top = 0.dp))
+        Row(
+            Modifier
+                .fillMaxSize()
+                .onFocusChanged { hasFocus = it.hasFocus }
+                .onPreviewKeyEvent { e ->
+                    if (e.key == Key.DirectionUp && e.type == KeyEventType.KeyDown) {
+                        onUp(focusedKey)
+                        true
+                    } else {
+                        false
                     }
-                }
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // The first favourite app, one press from the tabs (the rest are in the apps panel).
+            state.topBarApps.firstOrNull()?.let { app ->
+                AppIcon(app, marked = false, actions.openApp, onLongPress = {}, canMoveLeft = false, canMoveRight = false,
+                    modifier = track("bar-app"))
+                Spacer(Modifier.width(14.dp))
             }
-        }
-        if (plex is PlexState.Ready) {
-            // Home and one tab per library; they scroll sideways if they don't all fit.
-            Box(Modifier.weight(1f).padding(start = 16.dp), contentAlignment = Alignment.CenterEnd) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+            if (plex is PlexState.Ready) {
+                // Home and one tab per library; they scroll sideways if they don't all fit.
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     // A tab, Home or search replaces whatever is open, a show page included.
                     val onPage = state.showPage == null && state.search == null
-                    SearchButton(state.search != null && state.showPage == null, {
-                        actions.closeShow()
-                        actions.openSearch()
-                    }, Modifier.focusRequester(requester("search")))
-                    Spacer(Modifier.width(4.dp))
-                    TabPill("Home", state.tab == null && onPage) {
+                    TabPill("Home", state.tab == null && onPage, track("home")) {
                         actions.closeShow()
                         actions.closeSearch()
                         actions.showTab(null)
@@ -805,7 +911,7 @@ private fun TopBar(
                     state.library.visible.forEach { section ->
                         key(section.key) {
                             Spacer(Modifier.width(4.dp))
-                            TabPill(section.title, state.tab == section.key && onPage) {
+                            TabPill(section.title, state.tab == section.key && onPage, track("tab:" + section.key)) {
                                 actions.closeShow()
                                 actions.closeSearch()
                                 actions.showTab(section.key)
@@ -813,28 +919,227 @@ private fun TopBar(
                         }
                     }
                 }
+                Spacer(Modifier.width(8.dp))
+                SearchButton(state.search != null && state.showPage == null, {
+                    actions.closeShow()
+                    actions.openSearch()
+                }, track("search"))
+            } else {
+                Pill("TV settings", actions.openSettings, track("tv-settings"))
+                Spacer(Modifier.weight(1f))
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(16.dp))
+            Clock(clock)
+        }
+    }
+}
+
+/** "▲ Apps": shown above the top bar while it has focus, as Up opens the apps panel. */
+@Composable
+private fun PanelHint(modifier: Modifier = Modifier) {
+    Row(modifier.padding(top = 0.dp).offset(y = (-16).dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp, 5.dp).drawBehind {
+            drawPath(Path().apply { moveTo(0f, size.height); lineTo(size.width / 2, 0f); lineTo(size.width, size.height); close() }, Palette.muted)
+        })
+        Spacer(Modifier.width(6.dp))
+        Text("Apps", fontSize = 11.sp, color = Palette.muted)
+    }
+}
+
+/**
+ * The apps panel: the weather, then the user's apps (with free places to add
+ * more) and the menu. It slides down over the top of the screen; Down from its apps, or Back,
+ * closes it. Focus stays inside while it is open.
+ */
+@Composable
+private fun AppsPanel(
+    state: HomeState,
+    actions: HomeActions,
+    clock: Date?,
+    background: State<Color>,
+    open: Boolean,
+    editing: String?,
+    onKey: () -> Unit,
+    onLongPress: (AppEntry) -> Unit,
+    onEditKey: (AppEntry, KeyEvent) -> Boolean,
+    onAddApp: (place: Int) -> Unit,
+    onSettings: () -> Unit,
+    onWeather: () -> Unit,
+    onInputs: () -> Unit,
+    onClose: () -> Unit,
+    requester: (String) -> FocusRequester,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .height(PANEL_HEIGHT)
+            .drawBehind {
+                // The screen's colour, lifted a little, so the panel matches the artwork below it.
+                drawRect(lerp(background.value, Color.White, 0.07f))
+                drawRect(Color.White.copy(alpha = 0.08f), topLeft = Offset(0f, size.height - 1.dp.toPx()))
+            }
+            .onPreviewKeyEvent { onKey(); false }
+            // Focus stays in the panel while it is open; once closing, it may leave (also
+            // when moved by code: a blocked exit would block that too, and focus would be lost).
+            .focusProperties { exit = { if (open) FocusRequester.Cancel else FocusRequester.Default } }
+            .focusGroup()
+            .padding(start = MARGIN, end = MARGIN, top = 14.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
+            state.weather?.let { now ->
+                WeatherCard(
+                    now, state.weatherPlace?.name, today(clock), onWeather,
+                    Modifier
+                        .focusRequester(requester("weather"))
+                        .onPreviewKeyEvent { e ->
+                            // Up from the weather brings the weather screen down.
+                            if (e.key == Key.DirectionUp && e.type == KeyEventType.KeyDown) {
+                                onWeather()
+                                true
+                            } else {
+                                false
+                            }
+                        },
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .onPreviewKeyEvent { e ->
+                    // Down leaves the panel, except while an app is being moved (Down removes it).
+                    if (editing == null && e.key == Key.DirectionDown && e.type == KeyEventType.KeyDown) {
+                        onClose()
+                        true
+                    } else {
+                        false
+                    }
+                },
+            verticalAlignment = Alignment.Top,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                val bar = state.topBarApps
+                bar.forEachIndexed { index, app ->
+                    key(app.packageName) {
+                        val marked = app.packageName == editing
+                        AppTile(
+                            app, marked, actions.openApp, onLongPress,
+                            canMoveLeft = index > 0, canMoveRight = index < bar.lastIndex,
+                            Modifier
+                                .focusRequester(requester("top:" + app.packageName))
+                                .onPreviewKeyEvent { if (marked) onEditKey(app, it) else false },
+                        )
+                    }
+                }
+                // Free places, each a + that opens the app picker. None while an app is being moved.
+                if (editing == null) {
+                    for (place in bar.size until TopBarApps.MAX) {
+                        key("slot:$place") {
+                            Column(Modifier.width(APP_TILE_WIDTH), horizontalAlignment = Alignment.CenterHorizontally) {
+                                FreeSlot(onClick = { onAddApp(place) }, modifier = Modifier.focusRequester(requester("slot:$place")))
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
             MenuPill(
                 "Menu",
                 listOfNotNull(
                     ("Inputs" to onInputs).takeIf { state.inputs.isNotEmpty() },
-                    "Foyer settings" to onSettings,
+                    ("Foyer settings" to onSettings).takeIf { state.plex is PlexState.Ready },
                     "TV settings" to actions.openSettings,
                 ),
                 modifier = Modifier.focusRequester(requester("menu")),
             )
-        } else {
-            // Without the tabs to fill the middle, keep the button at the right, by the clock.
-            Spacer(Modifier.weight(1f))
-            Pill("TV settings", actions.openSettings)
         }
-        state.weather?.let {
+    }
+}
+
+private val APP_ICON_SIZE = 52.dp
+private val APP_TILE_WIDTH = 76.dp
+
+/** A panel app: its icon with its name below, brighter while focused. */
+@Composable
+private fun AppTile(
+    app: AppEntry,
+    marked: Boolean,
+    onClick: (AppEntry) -> Unit,
+    onLongPress: (AppEntry) -> Unit,
+    canMoveLeft: Boolean,
+    canMoveRight: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+    Column(Modifier.width(APP_TILE_WIDTH), horizontalAlignment = Alignment.CenterHorizontally) {
+        AppIcon(app, marked, onClick, onLongPress, canMoveLeft, canMoveRight,
+            modifier.onFocusChanged { focused = it.isFocused }, size = APP_ICON_SIZE)
+        Spacer(Modifier.height(10.dp))
+        Text(app.label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (focused) Color.White else Palette.muted)
+    }
+}
+
+/** Today's date (e.g. "2026-12-01"), from the fixed clock in screenshots. */
+private fun today(clock: Date?): String =
+    (clock ?: Date()).toInstant().atZone(ZoneId.systemDefault()).toLocalDate().toString()
+
+/**
+ * The weather in the panel: now (icon, temperature, sky and place), then the next four days.
+ * Up or OK brings the weather screen down.
+ */
+@Composable
+private fun WeatherCard(
+    now: io.github.pedrograu.foyer.weather.WeatherNow,
+    place: String?,
+    today: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.semantics { contentDescription = "Weather: ${now.description}, ${now.degrees}. Show the forecast" },
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent,
+            contentColor = Color.White,
+            focusedContainerColor = Color.White.copy(alpha = 0.16f),
+            focusedContentColor = Color.White,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            WeatherIcon(now.sky, now.isDay, 30.dp)
             Spacer(Modifier.width(10.dp))
-            WeatherButton(it, onWeather, Modifier.focusRequester(requester("weather")))
+            Text(now.degrees, fontSize = 26.sp, color = Color.White)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(now.description, fontSize = 13.sp, color = Palette.soft, maxLines = 1)
+                place?.let { Text(it, fontSize = 12.sp, color = Palette.muted, maxLines = 1) }
+            }
+            val days = now.days.filter { it.date > today }.take(4)
+            if (days.isNotEmpty()) {
+                Spacer(Modifier.width(28.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    days.forEach { day ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(dayName(day.date), fontSize = 11.sp, lineHeight = 13.sp, color = Palette.muted)
+                            Spacer(Modifier.height(2.dp))
+                            WeatherIcon(day.sky, isDay = true, size = 18.dp)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                buildAnnotatedString {
+                                    append(io.github.pedrograu.foyer.weather.degrees(day.high))
+                                    withStyle(SpanStyle(color = Palette.muted)) { append(" " + io.github.pedrograu.foyer.weather.degrees(day.low)) }
+                                },
+                                fontSize = 11.sp, lineHeight = 13.sp, color = Color.White,
+                            )
+                        }
+                    }
+                }
+            }
         }
-        Spacer(Modifier.width(16.dp))
-        Clock(clock)
     }
 }
 
@@ -848,14 +1153,15 @@ private fun AppIcon(
     canMoveLeft: Boolean,
     canMoveRight: Boolean,
     modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 34.dp,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(if (size > 40.dp) 12.dp else 8.dp)
     val hints = if (marked) Modifier.drawBehind { editHints(MARKED_SCALE, canMoveLeft, canMoveRight) } else Modifier
     val frame = if (marked) Border(BorderStroke(3.dp, Palette.accent), shape = shape) else Border(BorderStroke(2.dp, Color.White), shape = shape)
     Surface(
         onClick = { onClick(app) },
         onLongClick = { onLongPress(app) },
-        modifier = modifier.then(hints).size(34.dp),
+        modifier = modifier.then(hints).size(size),
         shape = ClickableSurfaceDefaults.shape(shape),
         colors = ClickableSurfaceDefaults.colors(containerColor = Palette.surface, focusedContainerColor = Palette.surface),
         scale = ClickableSurfaceDefaults.scale(focusedScale = if (marked) MARKED_SCALE else 1.2f),
@@ -865,7 +1171,7 @@ private fun AppIcon(
         if (icon != null) {
             Image(icon, app.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
-            Text(app.label.take(1), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            Text(app.label.take(1), color = Color.White, fontSize = if (size > 40.dp) 22.sp else 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.align(Alignment.Center))
         }
     }
@@ -873,13 +1179,13 @@ private fun AppIcon(
 
 private const val MARKED_SCALE = 1.35f
 
-/** A free top-bar place: an outline with a +. Selecting it opens the app picker. */
+/** A free place in the apps panel: an outline with a +. Selecting it opens the app picker. */
 @Composable
 private fun FreeSlot(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(12.dp)
     Surface(
         onClick = onClick,
-        modifier = modifier.size(34.dp),
+        modifier = modifier.size(APP_ICON_SIZE),
         shape = ClickableSurfaceDefaults.shape(shape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent,
@@ -1041,7 +1347,7 @@ private fun CheckMark(checked: Boolean, color: Color) {
 
 /** A tab in the top bar: plain text, a white pill when it is the current tab or focused. */
 @Composable
-internal fun TabPill(label: String, selected: Boolean, onSelect: () -> Unit) {
+internal fun TabPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onSelect: () -> Unit) {
     // A tab opens as soon as focus rests on it (like OK would), so tabs can be flipped through
     // without pressing anything. The short wait means sliding across tabs on the way somewhere
     // else doesn't load each library.
@@ -1054,7 +1360,7 @@ internal fun TabPill(label: String, selected: Boolean, onSelect: () -> Unit) {
     }
     Surface(
         onClick = onSelect,
-        modifier = Modifier.onFocusChanged { focused = it.isFocused },
+        modifier = modifier.onFocusChanged { focused = it.isFocused },
         shape = ClickableSurfaceDefaults.shape(PILL_SHAPE),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (selected) Color.White.copy(alpha = 0.9f) else Color.Transparent,
@@ -1116,25 +1422,6 @@ private fun SearchButton(selected: Boolean, onClick: () -> Unit, modifier: Modif
 }
 
 /** A round button with a drawn ☰, the size of an app icon. */
-@Composable
-private fun WeatherButton(now: io.github.pedrograu.foyer.weather.WeatherNow, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.semantics { contentDescription = "Weather: ${now.description}, ${now.degrees}. Show the forecast" },
-        shape = ClickableSurfaceDefaults.shape(PILL_SHAPE),
-        // Focus lightens the pill rather than turning it white: the icon's clouds are white too.
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.Transparent,
-            contentColor = Color.White,
-            focusedContainerColor = Color.White.copy(alpha = 0.25f),
-            focusedContentColor = Color.White,
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f),
-    ) {
-        WeatherBadge(now, Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
-    }
-}
-
 @Composable
 private fun MenuIcon(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(

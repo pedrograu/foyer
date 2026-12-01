@@ -36,16 +36,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** The weather by the clock: a small still icon and the temperature, e.g. ☀ 14°. */
-@Composable
-internal fun WeatherBadge(now: WeatherNow, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        WeatherIcon(now.sky, now.isDay)
-        Spacer(Modifier.width(6.dp))
-        Text(now.degrees, fontSize = 16.sp, color = Color.White)
-    }
-}
-
 internal val SUN = Color(0xFFFFC94A)
 private val CLOUD = Color(0xFFE6E9EF)
 internal val RAIN = Color(0xFF8CC8FF)

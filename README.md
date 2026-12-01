@@ -12,11 +12,14 @@ A small, ad-free home screen for Android TV and Google TV, built around Plex.
   decades. Choose which libraries appear in Menu → Foyer settings → Libraries.
 - **Show pages**: a show's seasons and episodes, with one button to resume or play the next
   episode.
-- **Search** your Plex library (🔍 in the top bar), and **hold OK on a title** to play it from the
+- **Search** your Plex library (🔍 at the right of the top bar), and **hold OK on a title** to play it from the
   beginning, mark it watched or unwatched, or go to its show.
 - **TV inputs**: on TVs with HDMI inputs, switch to them from the menu (☰ → Inputs).
-- **Your apps**: your favourites as icons in the top bar, and all of them in a row.
-- **The weather** by the clock; click it for a full-screen forecast: move through the next 7
+- **Your apps, one press away**: press Up from the top bar and the screen slides down to show
+  your favourite apps, with the weather and the next four days above them. The remote's Home
+  button opens it with your first app focused, so Home then OK opens it. All your apps are also
+  in a row at the bottom, and your first one sits at the left of the top bar.
+- **The weather**: press Up once more for the full-screen forecast: move through the next 7
   days to see each one hour by hour, with rain, wind, UV, sunrise and sunset. The city is guessed from your internet address; set yours in Menu → Foyer settings →
   Weather.
 - **Nothing else**: no ads, no Google recommendations, no tracking. It talks to `plex.tv` (to
@@ -99,12 +102,14 @@ Settings button or the remote's settings button.
 
 | | |
 |---|---|
-| ![Sign-in screen showing a 4-character code to enter at plex.tv/link](docs/images/sign-in.png) | ![Signed-out home screen with a "Sign in to Plex" button above the Apps row](docs/images/signed-out.png) |
-| **Sign in** with a code at plex.tv/link: no password typed on the TV. | **Signed out**: apps still work; one button to connect Plex. |
-| ![A library tab: the focused movie's title and background art above its Continue Watching and Recently Added rows](docs/images/library.png) | ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) |
-| **A library tab**: its own rows, then everything A–Z, with filters and a letter strip. | **Server off**: rows, artwork and backgrounds come from the local cache. |
-| ![A show page: the show's details, a "Resume S2 · E5" button, season pills and the season's episodes](docs/images/show.png) | ![The weather screen: light rain at 14° over a rainy sky, details for rain, wind, humidity, UV, sunrise and sunset, today's temperature curve with rain bars and a "Now" line, and a strip of seven days](docs/images/weather.png) |
-| **A show page**: resume with one button, or pick a season and an episode. | **The weather**: click the weather by the clock, then Left and Right to move through the week. |
+| ![The apps panel pulled down over the top of the home screen: the weather now and the next four days, then six app icons with their names and a menu button, with the home screen pushed down and dimmed below](docs/images/apps.png) | ![Sign-in screen showing a 4-character code to enter at plex.tv/link](docs/images/sign-in.png) |
+| **Your apps**: Up from the top bar (or the Home button) brings them down with the weather. | **Sign in** with a code at plex.tv/link: no password typed on the TV. |
+| ![Signed-out home screen with a "Sign in to Plex" button above the Apps row](docs/images/signed-out.png) | ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) |
+| **Signed out**: apps still work; one button to connect Plex. | **Server off**: rows, artwork and backgrounds come from the local cache. |
+| ![A library tab: the focused movie's title and background art above its Continue Watching and Recently Added rows](docs/images/library.png) | ![A show page: the show's details, a "Resume S2 · E5" button, season pills and the season's episodes](docs/images/show.png) |
+| **A library tab**: its own rows, then everything A–Z, with filters and a letter strip. | **A show page**: resume with one button, or pick a season and an episode. |
+| ![The weather screen: light rain at 14° over a rainy sky, details for rain, wind, humidity, UV, sunrise and sunset, today's temperature curve with rain bars and a "Now" line, and a strip of seven days](docs/images/weather.png) | |
+| **The weather**: Up from the apps panel's weather, then Left and Right to move through the week. | |
 
 The pictures are rendered from the app's real code. Titles and artwork are sample data.
 

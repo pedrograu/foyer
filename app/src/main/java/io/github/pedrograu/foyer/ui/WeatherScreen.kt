@@ -65,8 +65,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface
@@ -84,19 +82,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * The weather, full screen, opened by clicking the weather by the clock. Left and Right move
- * through the days; the day in focus fills the screen above. Back closes it.
+ * The weather, full screen, above the apps panel (Up from the panel's weather brings it down).
+ * Left and Right move through the days; the day in focus fills the screen above.
+ * [localTime]: the place's time now, e.g. 2026-11-27T15:40, passed in so screenshots are stable.
  */
-@Composable
-internal fun WeatherScreenPopup(now: WeatherNow, place: String?, onDismiss: () -> Unit) {
-    Popup(onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
-        // The TV's clock, as the place's local time: the place is normally where the TV is.
-        val localTime = remember { java.time.LocalDateTime.now().toString() }
-        WeatherScreen(now, place, localTime)
-    }
-}
-
-/** [localTime]: the place's time now, e.g. 2026-11-27T15:40, passed in so screenshots are stable. */
 @Composable
 internal fun WeatherScreen(now: WeatherNow, place: String?, localTime: String) {
     val forecast = remember(now, localTime) { now.fromToday(localTime) }

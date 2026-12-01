@@ -26,6 +26,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Started by the Home button (e.g. the first one after the TV turns on): open on the apps.
+        if (savedInstanceState == null && intent?.hasCategory(Intent.CATEGORY_HOME) == true) viewModel.showAppsPanel()
         // The screen paints its own background; the window's would be one more full-screen fill.
         window.setBackgroundDrawable(null)
 

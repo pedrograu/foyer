@@ -149,6 +149,8 @@ data class HomeState(
     val weatherPlace: WeatherPlace? = null,
     /** Non-null while choosing the weather's place. */
     val weatherSearch: WeatherSearch? = null,
+    /** Counts the remote's Home presses: each one opens the apps panel with the first app focused. */
+    val homePresses: Int = 0,
 ) {
     /** The apps shown in the top bar. */
     val topBarApps: List<AppEntry>
@@ -750,8 +752,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** Home on the remote: back to the home rows, freshly loaded (there's no Refresh button). */
     fun onHomePressed() {
         goHome()
+        showAppsPanel()
         if (_state.value.plex !is PlexState.SignedOut) refreshPlex()
     }
+
+    /** Opens the apps panel with the first app focused (see [HomeState.homePresses]). */
+    fun showAppsPanel() = _state.update { it.copy(homePresses = it.homePresses + 1) }
 
     fun goHome() {
         closeShow()
