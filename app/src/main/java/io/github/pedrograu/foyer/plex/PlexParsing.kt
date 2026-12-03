@@ -3,7 +3,6 @@ package io.github.pedrograu.foyer.plex
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Pure JSON parsing for plex.tv and Plex Media Server responses (unit-tested). */
 object PlexParsing {
 
     fun pin(json: String): PlexPin {
@@ -11,7 +10,6 @@ object PlexParsing {
         return PlexPin(id = o.getLong("id"), code = o.getString("code"))
     }
 
-    /** Returns the account token once the user has entered the code, otherwise null. */
     fun pinToken(json: String): String? {
         val o = JSONObject(json)
         return o.optStringOrNull("authToken")
@@ -52,7 +50,6 @@ object PlexParsing {
             .filter { it.protocol == "https" && !it.relay && it.uri.startsWith("https://") }
             .sortedByDescending { it.local }
 
-    /** The server's movie and TV libraries (other kinds, such as music, are left out). */
     fun sections(json: String): List<PlexSection> {
         val container = JSONObject(json).optJSONObject("MediaContainer") ?: return emptyList()
         val dirs = container.optJSONArray("Directory") ?: return emptyList()
@@ -61,17 +58,12 @@ object PlexParsing {
             .filter { it.key.isNotBlank() && (it.type == "movie" || it.type == "show") }
     }
 
-    /** Saves a library list in the same shape the server sends, so [sections] reads it back. */
     fun encodeSections(sections: List<PlexSection>): String {
         val dirs = JSONArray()
         sections.forEach { dirs.put(JSONObject().put("key", it.key).put("type", it.type).put("title", it.title)) }
         return JSONObject().put("MediaContainer", JSONObject().put("Directory", dirs)).toString()
     }
 
-    /**
-     * Search results from `/hubs/search`: the movies and shows hubs, in the server's order of
-     * relevance. Other hubs (people, music, …) are left out.
-     */
     fun searchResults(json: String): List<PlexItem> {
         val hubs = JSONObject(json).optJSONObject("MediaContainer")?.optJSONArray("Hub") ?: return emptyList()
         return (0 until hubs.length()).map { hubs.getJSONObject(it) }
@@ -151,11 +143,7 @@ object PlexParsing {
         return if (leaves > 0) o.optInt("viewedLeafCount", 0) >= leaves else o.optInt("viewCount", 0) > 0
     }
 
-    /**
-     * The episode to play next for a show, from `/library/metadata/<show>?includeOnDeck=1`:
-     * the one in progress or the next unwatched one. Null when there is none (all watched, or
-     * the server didn't say).
-     */
+    /** From `/library/metadata/<show>?includeOnDeck=1`. */
     fun onDeck(json: String): PlexItem? {
         val show = JSONObject(json).optJSONObject("MediaContainer")?.optJSONArray("Metadata")?.optJSONObject(0) ?: return null
         val episode = show.optJSONObject("OnDeck")?.optJSONArray("Metadata")?.optJSONObject(0) ?: return null

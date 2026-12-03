@@ -141,7 +141,6 @@ class HomeActions(
     val addToTopBar: (AppEntry) -> Unit = {},
     val removeFromTopBar: (AppEntry) -> Unit = {},
     val moveInTopBar: (AppEntry, Int) -> Unit = { _, _ -> },
-    /** Opens a library's tab, or Home for null. */
     val showTab: (String?) -> Unit = {},
     val refreshLibrary: (String) -> Unit = {},
     val toggleLibrary: (String) -> Unit = {},
@@ -159,17 +158,15 @@ class HomeActions(
     val openWeatherSearch: () -> Unit = {},
     val closeWeatherSearch: () -> Unit = {},
     val searchWeatherPlace: (String) -> Unit = {},
-    /** A place to show the weather for, or null for the guess from the internet address. */
     val chooseWeatherPlace: (WeatherPlace?) -> Unit = {},
     val openServers: () -> Unit = {},
     val closeServers: () -> Unit = {},
     val chooseServer: (String) -> Unit = {},
 )
 
-/** How long focus rests on a tab before it opens. */
 private const val TAB_FOCUS_DELAY_MS = 250L
 
-/** Wait for the remote to pause before swapping the background (no image per card scrolled past). */
+/** Waits for the remote to pause, so cards scrolled past don't each load a background. */
 private const val HERO_DELAY_MS = 250L
 internal val HERO_HEIGHT = 228.dp
 private val LOGO_HEIGHT = 96.dp
@@ -350,23 +347,19 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
         true // while editing, every key belongs to the edit
     }
 
-    // Back on the search screen closes it.
     BackHandler(enabled = state.search != null && showPage == null) {
         actions.closeSearch()
         focusOn("search")
     }
-    // Back on a library tab returns to Home.
     BackHandler(enabled = state.tab != null && showPage == null && state.search == null) {
         actions.showTab(null)
         focusOn("home")
     }
-    // Back on a show page closes it and gives focus back to the title that opened it.
     BackHandler(enabled = showPage != null) {
         val from = showPage?.returnTo
         actions.closeShow()
         focusOn(from?.let { "poster:$it" } ?: "home")
     }
-    // The show page's Play button takes focus once the show has loaded.
     val playFocus = remember { FocusRequester() }
     val showLoaded = showPage?.show != null
     LaunchedEffect(showPage?.showKey, showLoaded) {
@@ -375,8 +368,6 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
             runCatching { playFocus.requestFocus() }
         }
     }
-    // Each library tab keeps its scroll position, also while a show page is open over it,
-    // and its filters while moving between tabs.
     val gridStates = remember { mutableMapOf<String, LazyGridState>() }
     val filters = remember { mutableStateMapOf<String, LibraryFilter>() }
 
@@ -400,7 +391,6 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
     val slide = stack.coerceAtMost(1f)
     val panelPx = with(LocalDensity.current) { PANEL_HEIGHT.toPx() }
     val screenPx = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
-    // How far everything has moved down.
     val shift = { slide * panelPx + (stack - 1f).coerceAtLeast(0f) * screenPx }
     Box(Modifier.fillMaxSize().drawBehind { drawRect(background.value) }) {
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = shift() }) {
@@ -504,7 +494,6 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 66.dp, end = MARGIN))
         }
 
-        // Dimmed a little while pushed down, as focus is up in the panel.
         if (slide > 0f) Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 0.35f * slide)) })
         }
 
@@ -627,10 +616,6 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
     }
 }
 
-/**
- * Chooses an app for a free top-bar place: the installed apps not in the top bar, as icons
- * with their names. Back closes it without changing anything.
- */
 @Composable
 private fun AppPicker(apps: List<AppEntry>, onPick: (AppEntry) -> Unit, onDismiss: () -> Unit) {
     Popup(alignment = Alignment.Center, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
@@ -677,7 +662,6 @@ private fun AppPicker(apps: List<AppEntry>, onPick: (AppEntry) -> Unit, onDismis
     }
 }
 
-/** An app's icon, or its initial on a dark square when it has none. */
 @Composable
 private fun AppGlyph(app: AppEntry, modifier: Modifier = Modifier) {
     Box(modifier.background(Palette.background), contentAlignment = Alignment.Center) {
@@ -690,10 +674,6 @@ private fun AppGlyph(app: AppEntry, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * What can be done with a title besides opening it: play from the start (when in progress),
- * mark it watched or unwatched, and go to its show (episodes and seasons).
- */
 @Composable
 private fun TitleMenu(poster: Poster, actions: HomeActions, onDismiss: () -> Unit) {
     val item = poster.item
@@ -710,25 +690,16 @@ private fun TitleMenu(poster: Poster, actions: HomeActions, onDismiss: () -> Uni
     }
 }
 
-/** Height of a row's title above its cards. */
 internal val ROW_TITLE_SPACE = 30.dp
 
 /**
- * How the list of rows scrolls when a card gets focus: always so that the card's row sits at
- * the top of the list (its title just above the cards), never "just enough to show the card".
- * Rows then replace each other under the hero, with no part of the previous row left showing.
- * It is the only scroll, so nothing can interrupt it.
+ * Scrolls a focused card's row to the top of the list, never "just enough to show the card",
+ * so rows replace each other under the hero.
  */
 internal fun rowsOnTop(titleSpacePx: Float) = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - titleSpacePx
 }
 
-/**
- * The focused title's wide art behind the top of the screen, faded into the background colour
- * on the left and bottom so text and rows stay readable whatever the image. Images come from
- * the disk cache (pre-downloaded after each refresh) and are decoded at the screen's
- * 1920×1080, never larger.
- */
 @Composable
 private fun Backdrop(url: String?, background: State<Color>) {
     // Drawn into its own cached layer: focus animations elsewhere on screen then reuse it
@@ -767,10 +738,7 @@ private fun Backdrop(url: String?, background: State<Color>) {
     }
 }
 
-/**
- * Reads the main colour of [url]'s art from a tiny copy (decoded from the disk cache, kept in
- * memory under its own key), so it costs a few hundred pixels, not another full image.
- */
+/** The art's main colour, from a tiny copy rather than another full image. */
 private suspend fun loadArtTheme(context: Context, url: String): ArtColors.Theme? {
     val request = ImageRequest.Builder(context)
         .data(url)
@@ -791,7 +759,6 @@ internal fun HeroDetails(poster: Poster?, modifier: Modifier = Modifier) {
         if (poster == null) return@Column
         val item = poster.item
         if (poster.logoUrl != null) {
-            // The title's logo; while it loads, nothing; if there is none, the title as text.
             SubcomposeAsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(poster.logoUrl)
@@ -842,7 +809,6 @@ internal fun HeroDetails(poster: Poster?, modifier: Modifier = Modifier) {
     }
 }
 
-/** The title in widely spaced capitals, when there is no logo. */
 @Composable
 private fun TitleText(title: String, modifier: Modifier = Modifier) {
     Text(
@@ -852,7 +818,6 @@ private fun TitleText(title: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Age rating ("TV-14") in a small outlined box. */
 @Composable
 private fun RatingBox(text: String) {
     Text(
@@ -863,21 +828,12 @@ private fun RatingBox(text: String) {
     )
 }
 
-/** How long the apps panel takes to slide in or out. */
 private const val PANEL_MS = 320
 
-/** How long the weather screen takes to come down or go back up: it moves a whole screen. */
 private const val WEATHER_MS = 450
 
-/** The apps panel covers about the top third of the screen. */
 private val PANEL_HEIGHT = 184.dp
 
-/**
- * The top bar: the first favourite app, Home and the library tabs on the left; search and the
- * clock on the right. Up from
- * anywhere on it pulls down the apps panel ([onUp] gets the focus key to come back to); a
- * small hint above it says so while it has focus.
- */
 @Composable
 private fun TopBar(
     state: HomeState,
@@ -907,14 +863,12 @@ private fun TopBar(
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The first favourite app, one press from the tabs (the rest are in the apps panel).
             state.topBarApps.firstOrNull()?.let { app ->
                 AppIcon(app, marked = false, actions.openApp, onLongPress = {}, canMoveLeft = false, canMoveRight = false,
                     modifier = track("bar-app"))
                 Spacer(Modifier.width(14.dp))
             }
             if (plex is PlexState.Ready) {
-                // Home and one tab per library; they scroll sideways if they don't all fit.
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     // A tab, Home or search replaces whatever is open, a show page included.
                     val onPage = state.showPage == null && state.search == null
@@ -949,7 +903,6 @@ private fun TopBar(
     }
 }
 
-/** "▲ Apps": shown above the top bar while it has focus, as Up opens the apps panel. */
 @Composable
 private fun PanelHint(modifier: Modifier = Modifier) {
     Row(modifier.padding(top = 0.dp).offset(y = (-16).dp), verticalAlignment = Alignment.CenterVertically) {
@@ -961,11 +914,6 @@ private fun PanelHint(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * The apps panel: the weather, then the user's apps (with free places to add
- * more) and the menu. It slides down over the top of the screen; Down from its apps, or Back,
- * closes it. Focus stays inside while it is open.
- */
 @Composable
 private fun AppsPanel(
     state: HomeState,
@@ -1007,7 +955,6 @@ private fun AppsPanel(
                     Modifier
                         .focusRequester(requester("weather"))
                         .onPreviewKeyEvent { e ->
-                            // Up from the weather brings the weather screen down.
                             if (e.key == Key.DirectionUp && e.type == KeyEventType.KeyDown) {
                                 onWeather()
                                 true
@@ -1047,7 +994,6 @@ private fun AppsPanel(
                         )
                     }
                 }
-                // Free places, each a + that opens the app picker. None while an app is being moved.
                 if (editing == null) {
                     for (place in bar.size until TopBarApps.MAX) {
                         key("slot:$place") {
@@ -1075,7 +1021,6 @@ private fun AppsPanel(
 private val APP_ICON_SIZE = 52.dp
 private val APP_TILE_WIDTH = 76.dp
 
-/** A panel app: its icon with its name below, brighter while focused. */
 @Composable
 private fun AppTile(
     app: AppEntry,
@@ -1096,14 +1041,9 @@ private fun AppTile(
     }
 }
 
-/** Today's date (e.g. "2026-12-01"), from the fixed clock in screenshots. */
 private fun today(clock: Date?): String =
     (clock ?: Date()).toInstant().atZone(ZoneId.systemDefault()).toLocalDate().toString()
 
-/**
- * The weather in the panel: now (icon, temperature, sky and place), then the next four days.
- * Up or OK brings the weather screen down.
- */
 @Composable
 private fun WeatherCard(
     now: io.github.pedrograu.foyer.weather.WeatherNow,
@@ -1158,7 +1098,7 @@ private fun WeatherCard(
     }
 }
 
-/** A top-bar app icon. [marked]: being moved (edit mode), drawn larger with an amber frame. */
+/** [marked]: being moved in edit mode. */
 @Composable
 private fun AppIcon(
     app: AppEntry,
@@ -1194,7 +1134,6 @@ private fun AppIcon(
 
 private const val MARKED_SCALE = 1.35f
 
-/** A free place in the apps panel: an outline with a +. Selecting it opens the app picker. */
 @Composable
 private fun FreeSlot(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(12.dp)
@@ -1225,10 +1164,6 @@ private fun FreeSlot(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * Edit-mode hints around a marked icon, drawn rather than written: arrows left and right
- * (only where it can still move) and a small red ✕ below (Down removes it).
- */
 private fun DrawScope.editHints(scale: Float, left: Boolean, right: Boolean) {
     val cx = size.width / 2
     val cy = size.height / 2
@@ -1254,10 +1189,6 @@ private fun DrawScope.editHints(scale: Float, left: Boolean, right: Boolean) {
     drawLine(Color.White, Offset(center.x - k, center.y + k), Offset(center.x + k, center.y - k), stroke)
 }
 
-/**
- * Chooses which libraries appear as tabs: every movie and TV library on the server, each with
- * a check box. OK toggles one; Back closes the panel.
- */
 @Composable
 private fun SettingsPanel(
     serverName: String?,
@@ -1389,7 +1320,6 @@ private fun ServersPanel(choice: ServerChoice, current: String?, onChoose: (Stri
     }
 }
 
-/** A drawn check box: an outline, filled with a tick when [checked]. */
 @Composable
 private fun CheckMark(checked: Boolean, color: Color) {
     Box(Modifier.size(18.dp).drawBehind {
@@ -1411,7 +1341,6 @@ private fun CheckMark(checked: Boolean, color: Color) {
     })
 }
 
-/** A tab in the top bar: plain text, a white pill when it is the current tab or focused. */
 @Composable
 internal fun TabPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onSelect: () -> Unit) {
     // A tab opens as soon as focus rests on it (like OK would), so tabs can be flipped through
@@ -1441,7 +1370,6 @@ internal fun TabPill(label: String, selected: Boolean, modifier: Modifier = Modi
     }
 }
 
-/** Rounded pill button: translucent, turning white when focused. */
 @Composable
 private fun Pill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
@@ -1460,7 +1388,6 @@ private fun Pill(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
-/** A round button with a drawn magnifying glass; opens search. */
 @Composable
 private fun SearchButton(selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
@@ -1487,7 +1414,6 @@ private fun SearchButton(selected: Boolean, onClick: () -> Unit, modifier: Modif
     }
 }
 
-/** A round button with a drawn ☰, the size of an app icon. */
 @Composable
 private fun MenuIcon(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
@@ -1515,7 +1441,6 @@ private fun MenuIcon(label: String, onClick: () -> Unit, modifier: Modifier = Mo
     }
 }
 
-/** A ☰ button that opens a small menu below it. Back or choosing an entry closes it. */
 @Composable
 private fun MenuPill(label: String, entries: List<Pair<String, () -> Unit>>, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
@@ -1540,7 +1465,6 @@ private fun MenuPill(label: String, entries: List<Pair<String, () -> Unit>>, mod
     }
 }
 
-/** A small menu panel; the first entry takes focus when it opens. */
 @Composable
 private fun MenuList(title: String?, entries: List<Pair<String, () -> Unit>>, note: String? = null) {
     val first = remember { FocusRequester() }
@@ -1612,7 +1536,6 @@ private fun RowTitle(text: String) {
         modifier = Modifier.padding(start = MARGIN, bottom = 10.dp))
 }
 
-/** Thin white frame and a small lift on the focused card. */
 @Composable
 internal fun cardBorder() = CardDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = CARD_SHAPE))
 
@@ -1651,7 +1574,6 @@ internal fun CardRow(
 private const val CARD_LOGO_WIDTH = 240
 private const val CARD_LOGO_HEIGHT = 68
 
-/** The name in place of a logo that is loading or failed, at the bottom of the logo's space. */
 @Composable
 private fun CardTitle(title: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
@@ -1660,7 +1582,6 @@ private fun CardTitle(title: String) {
     }
 }
 
-/** Wide card: the title's art, its name and label over a dark fade, and watch progress. */
 @Composable
 private fun TitleCard(
     poster: Poster,
@@ -1693,8 +1614,6 @@ private fun TitleCard(
                     .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))),
             )
             Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 9.dp)) {
-                // The title's logo when it has one (the same file as the hero's, decoded small),
-                // otherwise its name; while the logo loads or if it fails, the name shows.
                 if (poster.logoUrl != null) {
                     SubcomposeAsyncImage(
                         model = ImageRequest.Builder(LocalContext.current)
@@ -1805,6 +1724,5 @@ object Palette {
         Color(0xFF4A3F6B), Color(0xFF2F5E5E), Color(0xFF5C3D5E), Color(0xFF34495E),
     )
 
-    /** Stable placeholder colour per title, shown behind (or instead of) the card art. */
     fun tint(key: String): Color = tints[Math.floorMod(key.hashCode(), tints.size)]
 }

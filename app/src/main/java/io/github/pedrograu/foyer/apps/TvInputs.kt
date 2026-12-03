@@ -6,13 +6,8 @@ import android.media.tv.TvContract
 import android.media.tv.TvInputInfo
 import android.media.tv.TvInputManager
 
-/** One of the TV's own inputs (HDMI 1, AV…), as the TV names it. */
 data class TvInput(val id: String, val label: String)
 
-/**
- * The TV's pass-through inputs (HDMI and similar), for switching to a console or box. Empty on
- * streaming boxes, which have no inputs. Switching opens the system's TV app on that input.
- */
 object TvInputs {
 
     fun list(context: Context): List<TvInput> {

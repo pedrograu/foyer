@@ -3,13 +3,9 @@ package io.github.pedrograu.foyer.plex
 import io.github.pedrograu.foyer.net.HttpStatusException
 
 /**
- * Fetches a whole list page by page (pure logic, unit-tested with a fake fetch).
- *
- * Some Plex servers answer 500 for a page that contains a title they can't serialize. Then
- * the page is retried in smaller pieces, down to single titles, and a single title that still
- * fails is skipped, so one bad title doesn't hide a whole library. After [maxSkipsInARow]
- * skipped titles in a row the server is clearly failing for everything, and the error is
- * thrown.
+ * Some Plex servers answer 500 for a page holding a title they can't serialize, so a failed
+ * page is retried in smaller pieces and a single failing title is skipped. After
+ * [maxSkipsInARow] skips in a row the server is failing for everything, and the error is thrown.
  */
 object Paging {
 

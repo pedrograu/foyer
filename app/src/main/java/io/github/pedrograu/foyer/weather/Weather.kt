@@ -7,27 +7,19 @@ import okhttp3.Request
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-/** What the sky looks like, for the icon by the clock. */
 enum class Sky { CLEAR, PARTLY_CLOUDY, CLOUDY, FOG, RAIN, SNOW, STORM }
 
-/**
- * Where to show the weather for. [fromInternet]: guessed from the TV's internet address,
- * rather than picked in Foyer settings.
- */
+/** [fromInternet]: guessed from the TV's internet address, not chosen in settings. */
 data class WeatherPlace(
     val name: String,
     val latitude: Double,
     val longitude: Double,
     val countryCode: String?,
     val fromInternet: Boolean,
-    /** Region and country, to tell apart places with the same name in a list. */
     val detail: String? = null,
 )
 
-/**
- * The weather now, and the forecast read with it. [code] is the WMO weather code;
- * [fetchedAt] is wall-clock milliseconds. With [fahrenheit], rain is in inches, else in mm.
- */
+/** [code] is a WMO weather code. With [fahrenheit], rain is in inches, else mm. */
 data class WeatherNow(
     val temperature: Double,
     val code: Int,
@@ -36,11 +28,9 @@ data class WeatherNow(
     val fetchedAt: Long,
     val days: List<WeatherDay> = emptyList(),
     val hours: List<WeatherHour> = emptyList(),
-    /** How warm it feels, with wind and humidity. Null in readings saved by an older Foyer. */
+    /** Null in readings saved by an older Foyer. */
     val feelsLike: Double? = null,
-    /** Relative humidity, %. */
     val humidity: Int? = null,
-    /** Wind speed, in [windUnit]. */
     val wind: Double? = null,
 ) {
     val sky: Sky get() = WeatherParsing.sky(code)
@@ -49,23 +39,15 @@ data class WeatherNow(
     val rainUnit: String get() = if (fahrenheit) "in" else "mm"
     val windUnit: String get() = if (fahrenheit) "mph" else "km/h"
 
-    /** The hours of [date] (e.g. 2026-11-27), in order. */
     fun hoursOn(date: String): List<WeatherHour> = hours.filter { it.time.startsWith(date) }
 
-    /**
-     * The days from [localTime]'s date on, keeping every hour of them: the weather screen shows
-     * today's hours already gone too, faded, so the day reads as a whole.
-     */
     fun fromToday(localTime: String): WeatherNow {
         val date = localTime.take(10)
         return copy(hours = hours.filter { it.time.take(10) >= date }, days = days.filter { it.date >= date })
     }
 }
 
-/**
- * One day of the forecast. [date] is the place's local date, e.g. 2026-11-27; [sunrise] and
- * [sunset] are local times like 2026-11-27T07:48. [windMax] is in the reading's wind unit.
- */
+/** [windMax] is in the reading's wind unit. */
 data class WeatherDay(
     val date: String,
     val code: Int,
@@ -82,10 +64,7 @@ data class WeatherDay(
     val description: String get() = WeatherParsing.description(code)
 }
 
-/**
- * One hour of the forecast. [time] is the place's local time, e.g. 2026-11-27T15:00.
- * [temperature] and [code] are null in readings saved by an older Foyer.
- */
+/** [temperature] and [code] are null in readings saved by an older Foyer. */
 data class WeatherHour(
     val time: String,
     val rainChance: Int?,
@@ -99,10 +78,8 @@ data class WeatherHour(
 
 fun degrees(temperature: Double): String = "${temperature.roundToInt()}°"
 
-/** Reading the weather services' JSON, and saving places and readings on the device. Pure. */
 object WeatherParsing {
 
-    /** Countries that use Fahrenheit. */
     private val FAHRENHEIT = setOf("US", "LR", "MM", "BS", "BZ", "KY", "PW", "FM", "MH")
 
     fun usesFahrenheit(countryCode: String?): Boolean = countryCode?.uppercase() in FAHRENHEIT
@@ -119,7 +96,6 @@ object WeatherParsing {
         else -> Sky.CLOUDY
     }
 
-    /** A few words for a WMO weather code, e.g. "Light rain". */
     fun description(code: Int): String = when (code) {
         0 -> "Clear"
         1 -> "Mainly clear"
@@ -145,7 +121,6 @@ object WeatherParsing {
         else -> "Cloudy"
     }
 
-    /** Open-Meteo's `current` weather, with the `daily` and `hourly` forecast when present. */
     fun now(json: String, fahrenheit: Boolean, fetchedAt: Long): WeatherNow {
         val root = JSONObject(json)
         val current = root.getJSONObject("current")
@@ -217,7 +192,6 @@ object WeatherParsing {
         }
     }
 
-    /** Open-Meteo's place search. */
     fun places(json: String): List<WeatherPlace> {
         val results = JSONObject(json).optJSONArray("results") ?: return emptyList()
         return (0 until results.length()).map { i ->
@@ -235,7 +209,6 @@ object WeatherParsing {
         }
     }
 
-    /** ipapi.co's guess of where an internet address is; null when it has none. */
     fun guessedPlace(json: String): WeatherPlace? {
         val o = JSONObject(json)
         if (o.optBoolean("error", false) || !o.has("latitude") || o.isNull("latitude")) return null
@@ -275,7 +248,6 @@ object WeatherParsing {
         }))
         .toString()
 
-    /** A saved reading; null when unreadable, e.g. saved by an older Foyer. */
     fun decodeNow(json: String): WeatherNow? = runCatching {
         val o = JSONObject(json)
         val days = o.optJSONArray("days")
@@ -327,7 +299,6 @@ class WeatherApi(private val http: OkHttpClient) {
             .addQueryParameter("current", "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day")
             .addQueryParameter("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum," +
                 "precipitation_probability_max,sunrise,sunset,wind_speed_10m_max,uv_index_max")
-            // Every hour of the 7 days, from midnight today: the weather screen shows each day whole.
             .addQueryParameter("hourly", "temperature_2m,weather_code,is_day,precipitation_probability,precipitation")
             .addQueryParameter("forecast_days", "7")
             .addQueryParameter("temperature_unit", if (fahrenheit) "fahrenheit" else "celsius")

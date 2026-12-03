@@ -50,11 +50,6 @@ import io.github.pedrograu.foyer.Poster
 import io.github.pedrograu.foyer.ShowPage
 import io.github.pedrograu.foyer.plex.PlexImages
 
-/**
- * A TV show's page, under the top bar and over the show's background: its details, a Play or
- * Resume button for the next episode, season pills (a season opens as soon as focus rests on
- * it) and the open season's episodes. Selecting an episode plays it in Plex.
- */
 @Composable
 internal fun ShowScreen(
     page: ShowPage,
@@ -75,7 +70,6 @@ internal fun ShowScreen(
     Column(Modifier.fillMaxSize()) {
         HeroDetails(show, Modifier.padding(horizontal = MARGIN).height(196.dp))
         Spacer(Modifier.height(18.dp))
-        // The next episode (in progress or not started), else the open season's first one.
         val target = page.next ?: page.episodes.firstOrNull()
         PlayButton(
             HeroText.playLabel(page.next?.item),
@@ -105,7 +99,6 @@ internal fun ShowScreen(
     }
 }
 
-/** The page's main button: a drawn ▶ and "Resume S2 · E5" (or "Play …"). */
 @Composable
 private fun PlayButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
@@ -131,7 +124,6 @@ private fun PlayButton(label: String, onClick: () -> Unit, modifier: Modifier = 
     }
 }
 
-/** An episode: its still, number, title and length, watch progress, and a tick once watched. */
 @Composable
 private fun EpisodeCard(
     poster: Poster,
@@ -169,7 +161,6 @@ private fun EpisodeCard(
                 Text(HeroText.episodeLine(item), fontSize = 11.sp, color = Palette.soft, maxLines = 1)
             }
             if (item.watched) {
-                // A small white tick in a dark circle, top right.
                 Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp).drawBehind {
                     drawCircle(Color.Black.copy(alpha = 0.6f))
                     val tick = Path().apply {

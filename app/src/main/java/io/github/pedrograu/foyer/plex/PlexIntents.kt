@@ -10,16 +10,9 @@ object PlexIntents {
     const val PLEX_PACKAGE = "com.plexapp.android"
 
     /**
-     * Tries to play [item] directly in the Plex app; if Plex isn't there to take the link,
-     * opens the Plex app's home screen instead.
-     *
-     * NOTE: Plex doesn't document its links. This form comes from the Plex app itself
-     * (version 2026.22): it handles `plex://watch/video?uri=…` and reads the `uri` as
-     * `server://<machineId>/com.plexapp.plugins.library/<path>`. Plex accepts any `plex://`
-     * link, so a wrong form just opens Plex: there is no error to fall back on.
-     *
-     * Resuming: Plex's own Continue Watching links add `offset=<seconds>`, so this does too
-     * for titles in progress.
+     * Plex doesn't document its links: this form comes from the Plex app (2026.22). Plex accepts
+     * any `plex://` link, so a wrong form just opens Plex, with no error to fall back on.
+     * `offset` resumes, like Plex's own Continue Watching links.
      */
     fun open(context: Context, machineId: String, item: PlexItem, fromStart: Boolean = false): Boolean {
         val offset = if (fromStart) null else resumeSeconds(item)
@@ -37,7 +30,6 @@ object PlexIntents {
             .apply { if (offsetSeconds != null) appendQueryParameter("offset", offsetSeconds.toString()) }
             .build()
 
-    /** Where to resume, in whole seconds, or null to start from the beginning. */
     fun resumeSeconds(item: PlexItem): Long? {
         val duration = item.durationMs ?: return null
         val progress = item.progress ?: return null
@@ -51,11 +43,7 @@ object PlexIntents {
         return tryStart(context, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    /**
-     * Brings Plex back to a fresh home screen (same process, new screen). Plex started by a
-     * link drops that link while it is still connecting to the server, and then ignores later
-     * links too; after this, a link sent a moment later plays.
-     */
+    /** A fresh Plex home screen (same process): links sent a moment later play again. */
     fun restartPlex(context: Context): Boolean {
         val intent = context.packageManager.getLeanbackLaunchIntentForPackage(PLEX_PACKAGE)
             ?: context.packageManager.getLaunchIntentForPackage(PLEX_PACKAGE)

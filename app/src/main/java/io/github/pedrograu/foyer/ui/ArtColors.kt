@@ -3,14 +3,8 @@ package io.github.pedrograu.foyer.ui
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/**
- * Picks the screen's colours from the focused title's art (pure, unit-tested): a dark
- * background and a bright accent in the art's main hue, so the whole screen leans towards
- * the picture. The input is a handful of ARGB pixels from a tiny copy of the backdrop.
- */
 object ArtColors {
 
-    /** ARGB colours for the screen. */
     data class Theme(val background: Int, val accent: Int)
 
     private const val BINS = 24
@@ -39,7 +33,6 @@ object ArtColors {
         )
     }
 
-    /** Hue 0–360, saturation and value 0–1. */
     fun hsv(argb: Int): Triple<Float, Float, Float> {
         val r = ((argb shr 16) and 0xFF) / 255f
         val g = ((argb shr 8) and 0xFF) / 255f

@@ -9,7 +9,6 @@ import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** One shared HTTP client for API calls and poster images. */
 object Http {
 
     val plexAuth = PlexAuthInterceptor()
@@ -22,7 +21,6 @@ object Http {
             .build()
     }
 
-    /** Runs the request off the main thread and returns the body, or throws [IOException]. */
     suspend fun fetch(client: OkHttpClient, request: Request): String = withContext(Dispatchers.IO) {
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw HttpStatusException(response.code)

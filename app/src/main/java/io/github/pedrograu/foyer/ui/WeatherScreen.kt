@@ -81,11 +81,7 @@ import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/**
- * The weather, full screen, above the apps panel (Up from the panel's weather brings it down).
- * Left and Right move through the days; the day in focus fills the screen above.
- * [localTime]: the place's time now, e.g. 2026-11-27T15:40, passed in so screenshots are stable.
- */
+/** [localTime], e.g. 2026-11-27T15:40, is passed in so screenshots are stable. */
 @Composable
 internal fun WeatherScreen(now: WeatherNow, place: String?, localTime: String) {
     val forecast = remember(now, localTime) { now.fromToday(localTime) }
@@ -106,7 +102,6 @@ internal fun WeatherScreen(now: WeatherNow, place: String?, localTime: String) {
     Box(Modifier.fillMaxSize()) {
         SkyBackground(sky, isDay)
         Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 28.dp)) {
-            // The day's headline: slides in from the side it was reached from.
             AnimatedContent(
                 targetState = selected,
                 transitionSpec = {
@@ -144,7 +139,6 @@ internal fun WeatherScreen(now: WeatherNow, place: String?, localTime: String) {
     }
 }
 
-/** The big icon, the temperature, the sky in words and the day's details. */
 @Composable
 private fun DayHeadline(now: WeatherNow, place: String?, day: WeatherDay?, today: Boolean) {
     val context = LocalContext.current
@@ -194,7 +188,6 @@ private fun DayHeadline(now: WeatherNow, place: String?, day: WeatherDay?, today
     }
 }
 
-/** Up to six label-and-value pairs, in three columns. */
 @Composable
 private fun DetailGrid(details: List<Pair<String, String>>) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -214,12 +207,6 @@ private fun DetailGrid(details: List<Pair<String, String>>) {
     }
 }
 
-/**
- * The day hour by hour: a smooth temperature curve with its warmth shaded below, the
- * temperature and sky every 3 hours, and the chance of rain as bars along the bottom. On
- * today, hours already gone are faded and a line marks now. Choosing another day morphs the
- * curve and the bars into the new day's shape.
- */
 @Composable
 private fun DayChart(hours: List<WeatherHour>, rainUnit: String, nowHour: String?) {
     val context = LocalContext.current
@@ -238,7 +225,6 @@ private fun DayChart(hours: List<WeatherHour>, rainUnit: String, nowHour: String
             rain = hours.map { ((it.rainChance ?: 0).coerceIn(0, 100)) / 100f },
         )
     }
-    // From the shape on screen when the day changed, to the new day's.
     val progress = remember { Animatable(1f) }
     var from by remember { mutableStateOf(target) }
     var to by remember { mutableStateOf(target) }
@@ -292,10 +278,8 @@ private fun DayChart(hours: List<WeatherHour>, rainUnit: String, nowHour: String
                 close()
             }
             drawPath(fill, Brush.verticalGradient(listOf(WARM.copy(alpha = 0.4f), WARM.copy(alpha = 0f)), top, bottom))
-            // Hours gone are drawn faint, the rest bright.
             clipRect(right = past) { drawPath(curve, Color.White.copy(alpha = 0.35f), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round)) }
             clipRect(left = past) { drawPath(curve, Brush.horizontalGradient(listOf(SUN, WARM)), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round)) }
-            // Every 3 hours, the temperature above the curve; the new day's numbers fade in as it settles.
             temps.forEachIndexed { i, t ->
                 if (t != null && i % 3 == 1) {
                     val point = points[i]
@@ -317,7 +301,6 @@ private fun DayChart(hours: List<WeatherHour>, rainUnit: String, nowHour: String
         }
     }
     Spacer(Modifier.height(6.dp))
-    // Every 3 hours: the sky icon and the hour, under the middle of those 3 hours.
     Row(Modifier.fillMaxWidth()) {
         hours.chunked(3).forEachIndexed { g, group ->
             val mid = group.getOrNull(1) ?: group.first()
@@ -349,10 +332,6 @@ private fun smoothPath(points: List<Offset>): Path = Path().apply {
     }
 }
 
-/**
- * One day in the strip: its name, icon, high and low, a bar showing where the day's range
- * sits in the week's, and the chance of rain when it's worth knowing.
- */
 @Composable
 private fun DayCard(day: WeatherDay, today: Boolean, selected: Boolean, weekLow: Double, weekHigh: Double, modifier: Modifier) {
     Surface(
@@ -388,7 +367,6 @@ private fun DayCard(day: WeatherDay, today: Boolean, selected: Boolean, weekLow:
     }
 }
 
-/** Where [low]..[high] sits within the week's [weekLow]..[weekHigh], coloured cool to warm. */
 @Composable
 private fun RangeBar(low: Double, high: Double, weekLow: Double, weekHigh: Double, modifier: Modifier) {
     Canvas(modifier) {
@@ -404,11 +382,6 @@ private fun RangeBar(low: Double, high: Double, weekLow: Double, weekHigh: Doubl
     }
 }
 
-/**
- * The whole screen's sky: a gradient for the weather, fading to the next when the day
- * changes, and a slow ambient layer over it (rain streaks, snowflakes, drifting fog, a glow
- * of sun, stars at night, flashes in a storm). Only drawn while this screen is open.
- */
 @Composable
 private fun SkyBackground(sky: Sky, isDay: Boolean) {
     val (topTarget, bottomTarget) = skyColors(sky, isDay)
@@ -468,7 +441,6 @@ private fun SkyBackground(sky: Sky, isDay: Boolean) {
 
 private const val SKY_LOOP_MS = 6000
 
-/** [phase] (0..1 over [loopMs]) rounded down to 30 steps a second, so it changes at most at 30 fps. */
 internal fun stepped(phase: Float, loopMs: Int): Float {
     val steps = loopMs * 30 / 1000
     return (phase * steps).toInt().coerceAtMost(steps - 1) / steps.toFloat()
@@ -481,7 +453,7 @@ private fun rand(i: Int, k: Int): Float {
     return ((x xor (x ushr 16)) and 0xFFFF) / 65535f
 }
 
-/** Top and bottom of the sky gradient. Dark enough everywhere for white text. */
+/** Dark enough everywhere for white text. */
 internal fun skyColors(sky: Sky, isDay: Boolean): Pair<Color, Color> {
     val (top, bottom) = when (sky) {
         Sky.CLEAR -> if (isDay) Color(0xFF2C6CB5) to Color(0xFF10294A) else Color(0xFF0D1636) to Color(0xFF05070F)
@@ -493,14 +465,12 @@ internal fun skyColors(sky: Sky, isDay: Boolean): Pair<Color, Color> {
         Sky.STORM -> Color(0xFF2C2842) to Color(0xFF0C0B14)
     }
     if (isDay || sky == Sky.CLEAR) return top to bottom
-    // Night: the same sky, darker.
     return lerp(top, Color.Black, 0.45f) to lerp(bottom, Color.Black, 0.45f)
 }
 
 private val WARM = Color(0xFFFF9F5A)
 private val COOL = Color(0xFF7FC4FF)
 
-/** What the chart's title says about rain on a day, e.g. "Rain most likely around 3 PM · 4.2 mm". */
 private fun rainSummary(hours: List<WeatherHour>, unit: String, is24h: Boolean): String {
     val total = hours.sumOf { it.rain }
     val likeliest = hours.filter { (it.rainChance ?: 0) > 0 }.maxByOrNull { it.rainChance ?: 0 }
@@ -514,9 +484,8 @@ private fun rainSummary(hours: List<WeatherHour>, unit: String, is24h: Boolean):
 }
 
 /**
- * A day's rain: chance and amount, e.g. "80% · 4.2 mm". The chance and the amount come from
- * different models and can disagree; a 0% chance next to some rain reads as a mistake, so
- * then only the amount shows.
+ * Chance and amount come from different models and can disagree; a 0% chance next to some
+ * rain reads as a mistake, so then only the amount shows.
  */
 internal fun dayRain(rain: Double, chance: Int?, unit: String): String = when {
     rain > 0 && chance != null && chance > 0 -> "$chance% · ${amount(rain, unit)}"
@@ -525,23 +494,20 @@ internal fun dayRain(rain: Double, chance: Int?, unit: String): String = when {
     else -> "Dry"
 }
 
-/** A day's short name, e.g. "Fri": in English, like the rest of Foyer's words. */
+/** In English, like the rest of Foyer. */
 internal fun dayName(date: String): String =
     runCatching { LocalDate.parse(date).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) }.getOrDefault(date)
 
-/** A day in full, e.g. "Friday 27 November", in English. */
 internal fun longDate(date: String): String = runCatching {
     val d = LocalDate.parse(date)
     "${d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${d.dayOfMonth} ${d.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}"
 }.getOrDefault(date)
 
-/** The hour of a forecast time like 2026-11-27T15:00: "15" or "3 PM", as the TV shows time. */
 internal fun hourLabel(time: String, is24h: Boolean): String {
     val hour = time.substringAfter('T').substringBefore(':').toIntOrNull() ?: return ""
     return if (is24h) "%02d".format(Locale.ROOT, hour) else "${(hour + 11) % 12 + 1} ${if (hour < 12) "AM" else "PM"}"
 }
 
-/** A time like 2026-11-27T07:48 as the TV shows time: "07:48" or "7:48 AM". */
 internal fun clockLabel(time: String, is24h: Boolean): String {
     val clock = time.substringAfter('T')
     val hour = clock.substringBefore(':').toIntOrNull() ?: return clock
@@ -562,6 +528,5 @@ internal fun uvLabel(uv: Double): String {
     return "$n · $word"
 }
 
-/** Rain with a decimal point, e.g. "0.9 mm", matching Foyer's English. */
 private fun amount(rain: Double, unit: String): String =
     if (unit == "in") "%.2f in".format(Locale.ENGLISH, rain) else "%.1f mm".format(Locale.ENGLISH, rain)

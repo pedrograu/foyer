@@ -2,39 +2,26 @@ package io.github.pedrograu.foyer.plex
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-/**
- * Builds image URLs resized by the Plex server, so the TV only downloads (and decodes)
- * small images. URLs never contain the token; it's added as a header by
- * [io.github.pedrograu.foyer.net.PlexAuthInterceptor].
- */
+/** Server-resized images, so the TV downloads and decodes little. URLs stay token-free. */
 object PlexImages {
 
-    /** Portrait poster for the library grid: a grid poster is about 216×324 px on a 1080p screen. */
     fun poster(baseUri: String?, path: String?): String? = transcode(baseUri, path, POSTER_WIDTH, POSTER_HEIGHT)
 
     const val POSTER_WIDTH = 220
     const val POSTER_HEIGHT = 330
 
-    /** Wide (16:9) art for a row card: the card is about 336×189 px on a 1080p screen. */
     fun card(baseUri: String?, path: String?): String? = transcode(baseUri, path, CARD_WIDTH, CARD_HEIGHT)
 
     const val CARD_WIDTH = 352
     const val CARD_HEIGHT = 198
 
-    /**
-     * Wide background for the hero area, at 1080p: Android TV draws apps at 1920×1080, so
-     * anything smaller is visibly upscaled and anything larger is wasted. About 8 MB once
-     * decoded; the small Coil memory cache bounds how many are kept.
-     */
+    /** Android TV draws apps at 1920×1080: smaller is upscaled, larger is wasted. */
     fun backdrop(baseUri: String?, path: String?): String? = transcode(baseUri, path, BACKDROP_WIDTH, BACKDROP_HEIGHT)
 
     const val BACKDROP_WIDTH = 1920
     const val BACKDROP_HEIGHT = 1080
 
-    /**
-     * Title logo for the hero, fitted inside 840×240 px (the logo area is 420×120 dp) and kept
-     * as PNG so its transparency survives.
-     */
+    /** PNG, so the logo's transparency survives. */
     fun logo(baseUri: String?, path: String?): String? = transcode(baseUri, path, LOGO_WIDTH, LOGO_HEIGHT, fit = true)
 
     const val LOGO_WIDTH = 840

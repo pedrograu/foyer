@@ -25,10 +25,6 @@ import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import io.github.pedrograu.foyer.SignInState
 
-/**
- * plex.tv/link sign-in: the TV shows a short code, the user approves it on their phone.
- * No password or token is ever typed on, or shown by, the TV.
- */
 @Composable
 fun SignInScreen(state: SignInState, onRetry: () -> Unit, onCancel: () -> Unit) {
     val focus = remember { FocusRequester() }

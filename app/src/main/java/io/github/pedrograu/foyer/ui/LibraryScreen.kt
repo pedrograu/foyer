@@ -82,14 +82,7 @@ import kotlinx.coroutines.launch
 
 private const val COLUMNS = 7
 
-/**
- * A library's tab, laid out like Home: the focused title's details (the hero), the library's
- * Continue Watching, Recently Added and Recently Released as rows of wide cards, then the whole
- * library as an A–Z poster grid, with a letter strip on the right to jump. Empty rows are left
- * out. In the grid the hero folds away, so the posters get the screen. Holding Up or Down
- * shows the current letter in large type. Posters load only as they come into view, at a
- * small fixed size, so a big library stays light on memory.
- */
+/** Posters load as they scroll into view, at a small fixed size, so big libraries stay light. */
 @Composable
 internal fun LibraryScreen(
     section: PlexSection,
@@ -151,7 +144,6 @@ internal fun LibraryScreen(
         }
     }
 
-    // Jumping to a letter: scroll there, then move focus onto that title once it is drawn.
     var jumpTo by remember(tab) { mutableStateOf<Int?>(null) }
     val jumpFocus = remember { FocusRequester() }
     LaunchedEffect(jumpTo) {
@@ -160,7 +152,6 @@ internal fun LibraryScreen(
         runCatching { jumpFocus.requestFocus() }
     }
 
-    // While Up or Down is held, show the letter of the titles going past.
     var scrubbing by remember { mutableStateOf(false) }
     LaunchedEffect(scrubbing) {
         if (scrubbing) {
@@ -278,10 +269,6 @@ internal fun LibraryScreen(
     }
 }
 
-/**
- * The grid's title and its filters: Unwatched (on or off) and one decade at a time. Selecting the
- * selected decade again clears it. The buttons scroll sideways when a library spans many decades.
- */
 @Composable
 private fun FilterBar(title: String, filter: LibraryFilter, decades: List<Int>, onFilter: (LibraryFilter) -> Unit, onFocus: () -> Unit) {
     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -319,7 +306,6 @@ private fun FilterChip(label: String, selected: Boolean, onFocus: () -> Unit, on
     }
 }
 
-/** A portrait poster card for the library grid, with watch progress for titles in progress. */
 @Composable
 internal fun PosterCard(poster: Poster, onOpen: (Poster) -> Unit, onLongPress: (Poster) -> Unit, modifier: Modifier = Modifier) {
     val item = poster.item
@@ -332,7 +318,6 @@ internal fun PosterCard(poster: Poster, onOpen: (Poster) -> Unit, onLongPress: (
         border = cardBorder(),
     ) {
         Box(Modifier.fillMaxSize().background(Palette.tint(item.ratingKey))) {
-            // Shown when there is no artwork (or while it loads).
             Text(item.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 3,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp))
             AsyncImage(
@@ -353,7 +338,6 @@ internal fun PosterCard(poster: Poster, onOpen: (Poster) -> Unit, onLongPress: (
     }
 }
 
-/** "#" and A–Z down the right edge. Letters with no titles are dimmed and skipped by focus. */
 @Composable
 private fun LetterStrip(present: Set<String>, onLetter: (String) -> Unit) {
     Column(
@@ -384,7 +368,6 @@ private fun LetterStrip(present: Set<String>, onLetter: (String) -> Unit) {
     }
 }
 
-/** Widens the content into the space on its left, so it starts [by] further left. */
 private fun Modifier.extendStart(by: Dp) = layout { measurable, constraints ->
     val extra = by.roundToPx()
     if (!constraints.hasBoundedWidth) {

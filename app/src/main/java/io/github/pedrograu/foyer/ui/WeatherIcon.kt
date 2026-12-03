@@ -40,11 +40,7 @@ internal val SUN = Color(0xFFFFC94A)
 private val CLOUD = Color(0xFFE6E9EF)
 internal val RAIN = Color(0xFF8CC8FF)
 
-/**
- * The same icon, moving: rain falls, snow drifts, the sun's rays turn, clouds drift, lightning
- * flashes. Only for the weather screen: on the home screen it would distract from the artwork
- * and redraw the screen all the time on weak TVs.
- */
+/** Only on the weather screen: on Home it would distract and keep weak TVs redrawing. */
 @Composable
 internal fun AnimatedWeatherIcon(sky: Sky, isDay: Boolean, size: Dp) {
     val raw = rememberInfiniteTransition(label = "weather").animateFloat(
@@ -58,11 +54,7 @@ internal fun AnimatedWeatherIcon(sky: Sky, isDay: Boolean, size: Dp) {
     WeatherIcon(sky, isDay, size, phase, moving = true)
 }
 
-/**
- * Drawn in code like Foyer's other icons: no icon font or image files to load. When [moving],
- * [phase] runs from 0 to 1 and loops; every drawing matches at 0 and 1, so the loop has no jump.
- * Still, rain, snow and lightning are drawn in their clearest pose.
- */
+/** When [moving], every drawing matches at phase 0 and 1, so the loop has no jump. */
 @Composable
 internal fun WeatherIcon(sky: Sky, isDay: Boolean, size: Dp = 22.dp, phase: Float = 0f, moving: Boolean = false) {
     Canvas(Modifier.size(size)) {
@@ -75,7 +67,6 @@ internal fun WeatherIcon(sky: Sky, isDay: Boolean, size: Dp = 22.dp, phase: Floa
                 cloud(Rect(w * 0.22f + drift, w * 0.38f, w * 0.98f + drift, w * 0.86f))
             }
             Sky.CLOUDY -> {
-                // A second, paler cloud behind, drifting the other way.
                 cloud(Rect(w * 0.3f - drift, w * 0.06f, w * 0.98f - drift, w * 0.5f), alpha = 0.55f)
                 cloud(Rect(w * 0.02f + drift, w * 0.26f, w * 0.9f + drift, w * 0.82f))
             }
@@ -88,7 +79,6 @@ internal fun WeatherIcon(sky: Sky, isDay: Boolean, size: Dp = 22.dp, phase: Floa
                 }
             }
             Sky.RAIN -> {
-                // Each drop falls from under the cloud to the bottom, fading as it lands.
                 listOf(0.3f, 0.5f, 0.7f).forEachIndexed { i, x ->
                     val t = (phase * 2 + i / 3f) % 1f
                     val y = w * (0.6f + 0.3f * t)
@@ -108,7 +98,6 @@ internal fun WeatherIcon(sky: Sky, isDay: Boolean, size: Dp = 22.dp, phase: Floa
                 cloud(Rect(w * 0.04f + drift, w * 0.08f, w * 0.96f + drift, w * 0.6f))
             }
             Sky.STORM -> {
-                // Two quick flashes per loop, dim in between (bright when still).
                 val flash = when {
                     !moving -> 1f
                     phase < 0.06f || phase in 0.12f..0.17f -> 1f
@@ -155,7 +144,6 @@ private fun DrawScope.moon(center: Offset, radius: Float) {
     drawPath(Path.combine(PathOperation.Difference, disc, bite), SUN)
 }
 
-/** A cloud filling [r]: two puffs on a rounded base. */
 private fun DrawScope.cloud(r: Rect, alpha: Float = 1f) {
     val h = r.height
     val base = Path().apply {

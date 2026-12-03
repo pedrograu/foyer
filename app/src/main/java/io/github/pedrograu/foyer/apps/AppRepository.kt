@@ -14,9 +14,7 @@ data class AppEntry(
     val packageName: String,
     val activityName: String,
     val label: String,
-    /** 16:9 TV banner when the app has one, for the Apps row. */
     val banner: ImageBitmap?,
-    /** Square icon, for the top bar (and the Apps row when there is no banner). */
     val icon: ImageBitmap?,
 ) {
     fun launchIntent(): Intent =
@@ -28,7 +26,6 @@ data class AppEntry(
 
 object AppRepository {
 
-    /** Installed TV apps (the ones with a TV launcher entry), Plex first, then A–Z. */
     suspend fun load(context: Context): List<AppEntry> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)

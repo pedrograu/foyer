@@ -42,10 +42,6 @@ import androidx.tv.material3.Text
 import io.github.pedrograu.foyer.WeatherSearch
 import io.github.pedrograu.foyer.weather.WeatherPlace
 
-/**
- * Where the weather is for: type a city and pick it, or go back to the place guessed from the
- * TV's internet address. Opened from Foyer settings.
- */
 @Composable
 internal fun WeatherPanel(
     search: WeatherSearch,

@@ -67,33 +67,25 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-/** One library's titles for its tab: its rows, then every title A–Z. */
 data class SectionContent(
     val all: List<Poster> = emptyList(),
     val continueWatching: List<Poster> = emptyList(),
     val recentlyAdded: List<Poster> = emptyList(),
     val recentlyReleased: List<Poster> = emptyList(),
 ) {
-    /** The title the hero shows before anything has focus. */
     val firstPoster: Poster? get() = continueWatching.firstOrNull() ?: recentlyAdded.firstOrNull() ?: recentlyReleased.firstOrNull()
 }
 
-/** The Plex libraries shown as tabs, and what has been loaded of them. */
 data class LibraryState(
-    /** Every movie and TV library on the server, in the server's order. */
     val sections: List<PlexSection> = emptyList(),
-    /** Keys of the libraries the user chose not to show as tabs. */
     val hidden: Set<String> = emptySet(),
-    /** Loaded content, by library key. */
     val content: Map<String, SectionContent> = emptyMap(),
-    /** Keys of libraries being fetched from the server right now. */
     val loading: Set<String> = emptySet(),
     val error: String? = null,
 ) {
     val visible: List<PlexSection> get() = sections.filter { it.key !in hidden }
 }
 
-/** Choosing the weather's place in Foyer settings: what was typed and the places found. */
 data class WeatherSearch(
     val query: String = "",
     val results: List<WeatherPlace> = emptyList(),
@@ -110,7 +102,6 @@ data class ServerChoice(
     val error: String? = null,
 )
 
-/** The search screen: what was typed and what the server found. */
 data class SearchState(
     val query: String = "",
     val results: List<Poster> = emptyList(),
@@ -118,12 +109,9 @@ data class SearchState(
     val error: String? = null,
 )
 
-/** A TV show's page: the show, its next episode, its seasons and the open season's episodes. */
 data class ShowPage(
     val showKey: String,
-    /** The open season; null until the seasons are known. */
     val seasonKey: String? = null,
-    /** A season to open first (when the page was opened from a season). */
     val preferredSeason: String? = null,
     val show: Poster? = null,
     val next: Poster? = null,
@@ -131,39 +119,28 @@ data class ShowPage(
     val episodes: List<Poster> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
-    /** The title that opened the page, to give focus back to on Back. */
     val returnTo: String? = null,
 )
 
 data class HomeState(
     val apps: List<AppEntry> = emptyList(),
-    /** The TV's HDMI (and similar) inputs; empty on boxes without inputs. */
     val inputs: List<TvInput> = emptyList(),
     val plex: PlexState = PlexState.Loading,
-    /** The open tab: null for Home, otherwise a library's key. */
+    /** Null for Home, otherwise a library's key. */
     val tab: String? = null,
-    /** An open show page, over the current tab. */
     val showPage: ShowPage? = null,
-    /** Non-null while the search screen is open. */
     val search: SearchState? = null,
-    /** A short message to show once (e.g. a failed action). */
     val notice: String? = null,
     val library: LibraryState = LibraryState(),
-    /** Non-null while the sign-in screen is shown. */
     val signIn: SignInState? = null,
-    /** The user's top-bar apps (package names, in order), or null for the default. */
     val topBarPackages: List<String>? = null,
-    /** The weather by the clock; null until there is a recent reading. */
     val weather: WeatherNow? = null,
-    /** Where the weather is for; null until known. */
     val weatherPlace: WeatherPlace? = null,
-    /** Non-null while choosing the weather's place. */
     val weatherSearch: WeatherSearch? = null,
     val serverChoice: ServerChoice? = null,
-    /** Counts the remote's Home presses: each one opens the apps panel with the first app focused. */
+    /** Bumped by each Home press, which opens the apps panel with the first app focused. */
     val homePresses: Int = 0,
 ) {
-    /** The apps shown in the top bar. */
     val topBarApps: List<AppEntry>
         get() {
             val byPackage = apps.associateBy { it.packageName }
@@ -180,16 +157,12 @@ sealed interface PlexState {
         val continueWatching: List<Poster>,
         val recentlyAdded: List<Poster>,
         val recentlyReleased: List<Poster> = emptyList(),
-        /** Set when the rows come from the local cache because the server can't be reached. */
         val offlineNotice: String? = null,
     ) : PlexState
     data class Error(val message: String) : PlexState
 }
 
-/**
- * A Plex item plus its ready-to-load (token-free) image URLs: card art, hero background, logo,
- * and the portrait poster used by the library grid.
- */
+/** A Plex item and its token-free image URLs. */
 data class Poster(
     val item: PlexItem,
     val cardUrl: String?,
@@ -204,7 +177,6 @@ data class SignInState(
     val failed: Boolean = false,
 )
 
-/** Connection status, combined with the cached rows to produce [PlexState]. */
 private sealed interface Status {
     data object SignedOut : Status
     data object Loading : Status
@@ -225,35 +197,27 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private val status = MutableStateFlow<Status>(Status.Loading)
     private var api: PlexServerApi? = null
-    /** When Plex was last refreshed (elapsedRealtime), null when not yet. */
     private var lastRefresh: Long? = null
     private var refreshJob: Job? = null
     private var signInJob: Job? = null
     private var serverChoiceJob: Job? = null
     private val libraryJobs = mutableMapOf<String, Job>()
     private var showJob: Job? = null
-    /** A title being checked on the server before it opens in Plex (see [play]). */
     private var playJob: Job? = null
-    /** Checks that Plex really started the title just handed to it (see [openAndMakeSurePlexPlays]). */
     private var playWatchJob: Job? = null
     private var searchJob: Job? = null
     private var episodesJob: Job? = null
-    /** The open show page's show and season, which decide which cached rows to watch. */
     private val showRows = MutableStateFlow<Pair<String, String?>?>(null)
     private val lastLibraryRefresh = mutableMapOf<String, Long>()
-    /** When each library's rows (Continue Watching, Recently Added, Recently Released) were fetched. */
     private val lastSectionRows = mutableMapOf<String, Long>()
     private val sectionRowJobs = mutableMapOf<String, Job>()
-    /** Main backgrounds (by path) whose title has no other one, found this session; see [cardArts]. */
     private val noCardArt: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val weatherApi = WeatherApi(Http.client)
     private var weatherJob: Job? = null
     private var weatherSearchJob: Job? = null
-    /** When the weather was last read (elapsedRealtime), null when not yet. */
     private var lastWeather: Long? = null
 
     init {
-        // The last reading shows at once, unless it's too old to be the weather now.
         val savedNow = prefs.getString(KEY_WEATHER_NOW, null)?.let(WeatherParsing::decodeNow)
             ?.takeIf { System.currentTimeMillis() - it.fetchedAt < WEATHER_MAX_AGE_MS }
         _state.update {
@@ -273,8 +237,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
 
-        // Authorize image loads from the cached address straight away, so cached posters
-        // and backgrounds show even before the first refresh finishes.
+        // Before the first refresh, so cached images load at once.
         val uri = prefs.getString(KEY_SERVER_URI, null)
         val token = secrets.get(SECRET_SERVER_TOKEN)
         val host = uri?.toHttpUrlOrNull()?.host
@@ -329,11 +292,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /**
-     * Continue Watching shows each show's art; Recently Added and Recently Released show each
-     * episode's own still, so several episodes of one show don't look identical. Where it's
-     * the art, it's another one than the hero's when the title has one (see [cardArts]).
-     */
+    /** Recently Added and Released show each episode's still, so a show's episodes don't look identical. */
     private fun cardPath(row: String, item: PlexItem): String? {
         val kind = Rows.sectionRow(row)?.first
         val stills = row == Rows.RECENTLY_ADDED || row == Rows.RECENTLY_RELEASED ||
@@ -342,7 +301,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         return if (stills) item.stillPath ?: art else art
     }
 
-    /** The cached libraries (already in A–Z order, sorted when they were saved) and their rows. */
     private fun toContent(cached: List<RowItemEntity>): Map<String, SectionContent> {
         val base = prefs.getString(KEY_SERVER_URI, null)
         fun poster(item: PlexItem) = Poster(
@@ -371,7 +329,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Images for a title on a show page: its still (or art) for cards, art, logo and poster. */
     private fun showPoster(item: PlexItem): Poster {
         val base = prefs.getString(KEY_SERVER_URI, null)
         return Poster(
@@ -401,10 +358,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (page.seasonKey == null) HeroText.initialSeason(seasons, page.preferredSeason, next)?.let(::selectSeason)
     }
 
-    /**
-     * Opens a show's page, from the show itself or one of its seasons (that season opens
-     * first). What was saved before shows at once; the server is asked for fresh details.
-     */
     fun openShow(item: PlexItem) {
         val showKey = if (item.type == "season") item.showKey ?: return else item.ratingKey
         val preferred = if (item.type == "season") item.ratingKey else null
@@ -413,7 +366,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         loadShow(showKey)
     }
 
-    /** Asks the server again for the open show page (after an error). */
     fun retryShow() {
         val page = _state.value.showPage ?: return
         _state.update { it.copy(showPage = page.copy(loading = true, error = null)) }
@@ -438,7 +390,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Shows a season's episodes on the open show page. */
     fun selectSeason(seasonKey: String) {
         val page = _state.value.showPage ?: return
         if (page.seasonKey == seasonKey) return
@@ -454,10 +405,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Marks a title watched or unwatched on the server, then refreshes what shows it: the
-     * Home rows, the open library tab and the open show page.
-     */
     fun setWatched(item: PlexItem, watched: Boolean) {
         viewModelScope.launch {
             val machineId = prefs.getString(KEY_MACHINE_ID, null) ?: return@launch
@@ -478,26 +425,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Hands [item] to Plex through [open]. Once a refresh has succeeded, it opens right away.
-     * Before that (just after the TV starts, or while the server was unreachable) the row may
-     * be from before the server last changed, and the network or server may not be up yet; Plex
-     * then fails with "failed to fetch play queue". So Foyer first asks the server for the title
-     * and opens it only if the server has it, with its current details (e.g. where to resume).
+     * Until a refresh succeeds (just after boot, or while the server was down) a row may be stale
+     * and Plex fails with "failed to fetch play queue", so the title is first checked on the server.
      */
     fun play(item: PlexItem, open: (PlexItem) -> Unit) {
         if (status.value == Status.Online) {
             openAndMakeSurePlexPlays(item, open)
             return
         }
-        if (playJob?.isActive == true) return // already checking a title
+        if (playJob?.isActive == true) return
         playJob = viewModelScope.launch {
             val machineId = prefs.getString(KEY_MACHINE_ID, null)
             val serverToken = secrets.get(SECRET_SERVER_TOKEN)
             if (machineId == null || serverToken == null) {
-                open(item) // not signed in to a server: nothing to check against
+                open(item)
                 return@launch
             }
-            // Only say so if the check is slow: usually it takes a moment and Plex opens.
             val slow = launch {
                 delay(PLAY_CHECK_NOTICE_DELAY_MS)
                 _state.update { it.copy(notice = "Connecting to your Plex server…") }
@@ -534,17 +477,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Plex started by a link (it wasn't running, e.g. the TV freed its memory) drops the link
-     * while it is still connecting to the server: a black screen, then "failed to fetch play
-     * queue". It then ignores the same link sent again. So Foyer watches whether Plex starts a
-     * player, and if not, gives Plex a fresh home screen, waits a moment, and hands it the title
-     * again.
-     *
-     * A player asks Android for audio focus as soon as it starts loading a title (Plex does about
-     * a second after the link), long before sound plays. So Foyer holds audio focus while handing
-     * the title over and takes losing it as "Plex is playing". Restarting Plex from the
-     * background needs "Display over other apps", which tools/foyer.sh grants; without it Android
-     * refuses and nothing else happens. Coming back to Foyer stops the watching.
+     * Plex started cold by a link drops it while connecting ("failed to fetch play queue") and
+     * ignores the same link resent. A player takes audio focus as soon as it loads a title, so
+     * Foyer holds focus while handing over and treats losing it as "Plex is playing"; if that
+     * doesn't happen, it restarts Plex and resends. Restarting from the background needs
+     * "Display over other apps", which tools/foyer.sh grants.
      */
     private fun openAndMakeSurePlexPlays(item: PlexItem, open: (PlexItem) -> Unit) {
         playWatchJob?.cancel()
@@ -562,10 +499,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Runs [open] while holding audio focus, and waits for a player to take the focus: true if
-     * one did within [PLAY_CONFIRM_MS], false if not, null if Foyer couldn't get focus to watch.
-     */
+    /** Null when audio focus couldn't be taken, so there is no way to tell. */
     private suspend fun openAndWaitForPlayer(open: () -> Unit): Boolean? {
         val audio = getApplication<Application>().getSystemService(AudioManager::class.java)
         val taken = CompletableDeferred<Unit>()
@@ -587,7 +521,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The title asked for is no longer on the server, e.g. it was re-scanned: update the rows. */
     private fun titleGone() {
         _state.update { it.copy(notice = "This title changed on your Plex server. Updating…") }
         refreshPlex()
@@ -595,11 +528,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.showPage != null) retryShow()
     }
 
-    /**
-     * Reads the weather now, at most every [WEATHER_INTERVAL_MS] unless [force]d. Without a
-     * place chosen in Foyer settings, the place is guessed once from the TV's internet address.
-     * Failures keep the last reading: the weather is a nicety, never an error on screen.
-     */
     fun refreshWeather(force: Boolean = false) {
         if (!force && (weatherJob?.isActive == true || !Refresh.isDue(lastWeather, SystemClock.elapsedRealtime(), WEATHER_INTERVAL_MS))) return
         weatherJob?.cancel()
@@ -649,7 +577,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Shows the weather for [place], or for the place guessed from the internet address when null. */
+    /** Null: the place guessed from the internet address. */
     fun chooseWeatherPlace(place: WeatherPlace?) {
         closeWeatherSearch()
         prefs.edit().apply {
@@ -667,7 +595,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(search = null) }
     }
 
-    /** Searches as the user types, once typing pauses (no request per key). */
     fun search(query: String) {
         _state.update { it.copy(search = (it.search ?: SearchState()).copy(query = query)) }
         searchJob?.cancel()
@@ -705,7 +632,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(showPage = null) }
     }
 
-    /** Runs a show-page request, keeping the page's loading and error state up to date. */
     private suspend fun fetchForShow(showKey: String, block: suspend (PlexServerApi) -> Unit) {
         fun status(loading: Boolean, error: String?) = _state.update {
             val page = it.showPage?.takeIf { p -> p.showKey == showKey } ?: return@update it
@@ -731,10 +657,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Opens a library's tab (or Home, for null). The whole library is fetched again when it is
-     * stale; its rows, which change more often, sooner.
-     */
     fun showTab(sectionKey: String?) {
         _state.update { it.copy(tab = sectionKey) }
         if (sectionKey != null) {
@@ -760,15 +682,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The Home button: back to the Home tab, closing any open show page or search. */
-    /** Home on the remote: back to the home rows, freshly loaded (there's no Refresh button). */
     fun onHomePressed() {
         goHome()
         showAppsPanel()
         if (_state.value.plex !is PlexState.SignedOut) refreshPlex()
     }
 
-    /** Opens the apps panel with the first app focused (see [HomeState.homePresses]). */
     fun showAppsPanel() = _state.update { it.copy(homePresses = it.homePresses + 1) }
 
     fun goHome() {
@@ -777,7 +696,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         showTab(null)
     }
 
-    /** Shows or hides a library's tab. */
     fun toggleLibrary(sectionKey: String) {
         val hidden = _state.value.library.hidden.let { if (sectionKey in it) it - sectionKey else it + sectionKey }
         prefs.edit().putString(KEY_HIDDEN_SECTIONS, TopBarApps.encode(hidden.toList())).apply()
@@ -786,7 +704,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Fetches one library from the server and saves it, A–Z, in the cache. */
     fun refreshLibrary(sectionKey: String) {
         libraryJobs[sectionKey]?.cancel()
         libraryJobs[sectionKey] = viewModelScope.launch {
@@ -796,7 +713,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             setLibraryStatus(sectionKey, loading = true, error = null)
             try {
                 val server = api ?: connect(machineId, serverToken)
-                // The rows above the grid come in alongside; they don't hold up the grid.
                 sectionRowJobs[sectionKey]?.cancel()
                 sectionRowJobs[sectionKey] = launch { refreshSectionRows(server, sectionKey) }
                 val items = server.sectionItems(sectionKey).distinctBy { it.ratingKey }
@@ -821,10 +737,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Fetches and saves a library's Continue Watching, Recently Added and Recently Released.
-     * A failure keeps the saved rows: the grid's own refresh reports connection problems.
-     */
+    /** Failures keep the saved rows: the grid's own refresh reports connection problems. */
     private suspend fun refreshSectionRows(server: PlexServerApi, sectionKey: String) {
         val section = _state.value.library.sections.find { it.key == sectionKey } ?: return
         try {
@@ -856,10 +769,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Home's Recently Released: each library's newest releases (also saved as that library's
-     * row), merged by date. One small request per library; one that fails is left out.
-     */
     private suspend fun refreshReleased(server: PlexServerApi) {
         val sections = _state.value.library.sections
         val today = today()
@@ -905,11 +814,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(library = lib.copy(loading = if (loading) lib.loading + sectionKey else lib.loading - sectionKey, error = error))
         }
 
-    /**
-     * Reads which movie and TV libraries the server has (one small request, with each normal
-     * refresh), keeps the list for the tabs, and forgets the saved titles of libraries that
-     * are gone.
-     */
     private suspend fun refreshSections(server: PlexServerApi) {
         val sections = try {
             server.sections()
@@ -927,10 +831,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Forgets saved show pages whose show left Plex, or that haven't been opened for a month
-     * (see [ShowPageCleanup]). Show pages are otherwise only refreshed when opened again.
-     */
     private suspend fun pruneShowPages() {
         val tvLibraries = _state.value.library.sections.filter { it.type == "show" }.map { Rows.library(it.key) }
         val libraries = ShowPageCleanup.libraries(tvLibraries, if (tvLibraries.isEmpty()) emptyList() else rows.entries(tvLibraries))
@@ -944,10 +844,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onResume() {
-        playWatchJob?.cancel() // back in Foyer: whatever Plex did, don't reopen it
+        playWatchJob?.cancel() // back in Foyer: don't reopen Plex
         loadApps()
         refreshWeather()
-        // A refresh already running (e.g. started by Home on the remote) isn't restarted.
         if (refreshJob?.isActive != true && Refresh.isDue(lastRefresh, SystemClock.elapsedRealtime(), REFRESH_INTERVAL_MS)) refreshPlex()
     }
 
@@ -965,7 +864,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun moveInTopBar(app: AppEntry, delta: Int) = editTopBar { TopBarApps.move(it, app.packageName, delta) }
 
-    /** Applies [change] to the top bar as shown now, and saves the result on the device. */
     private fun editTopBar(change: (List<String>) -> List<String>) {
         val shown = _state.value.topBarApps.map { it.packageName }
         val next = change(shown)
@@ -1007,7 +905,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: HttpStatusException) {
                 api = null
                 if (e.code == 401) {
-                    // Token revoked from the Plex account page: forget everything, ask to sign in again.
                     forgetPlex()
                 } else {
                     status.value = Status.Unreachable("Plex server answered with an error (${e.code}).")
@@ -1022,10 +919,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Episodes and seasons don't list their show's logo, so it is read from each show's own
-     * details: one small request per show in the rows, in parallel. Failures just mean no logo.
-     */
+    /** Episodes and seasons don't carry their show's logo, so it is read from each show. */
     private suspend fun showLogos(server: PlexServerApi, items: List<PlexItem>): Map<String, String> = coroutineScope {
         items.filter { it.logoPath == null }.mapNotNull { it.showKey }.distinct()
             .map { key ->
@@ -1045,12 +939,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * A second background for each title's cards, by its main background's path, so a card
-     * doesn't repeat the hero behind it. Found ones are kept in the cache and reused; the
-     * others are read from the title's `/arts` (the show's, for episodes and seasons): one
-     * small request per title, in parallel. Titles with just one background are remembered
-     * for the session, so they aren't asked about every refresh. Failures just mean no
-     * second background.
+     * A second background per title, so a card doesn't repeat the hero behind it. Titles with
+     * only one are remembered for the session, so `/arts` isn't asked again every refresh.
      */
     private suspend fun cardArts(server: PlexServerApi, items: List<PlexItem>): Map<String, String> = coroutineScope {
         val owners = items.mapNotNull { item ->
@@ -1075,11 +965,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         known + found
     }
 
-    /**
-     * Downloads card art, hero backgrounds and logos to the disk cache in the background, so moving
-     * focus shows the background from local storage instead of waiting for the network.
-     * Memory cache is skipped here: only what's on screen gets decoded into RAM.
-     */
+    /** Disk only: just what's on screen is decoded into RAM. */
     private fun prefetchImages(base: String, items: List<Pair<String, PlexItem>>) {
         val context = getApplication<Application>()
         val loader = context.imageLoader
@@ -1097,7 +983,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Reuses the last working address; rediscovers it through plex.tv if it stopped answering. */
     private suspend fun connect(machineId: String, serverToken: String): PlexServerApi {
         val cachedUri = prefs.getString(KEY_SERVER_URI, null)
         val uri = if (cachedUri != null && account.probe(cachedUri, serverToken)) {
@@ -1190,7 +1075,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(serverChoice = null) }
     }
 
-    // The current server stays until the new one answers, so an unreachable one changes nothing.
     fun chooseServer(machineId: String) {
         if (machineId == prefs.getString(KEY_MACHINE_ID, null)) return closeServers()
         serverChoiceJob?.cancel()
@@ -1230,7 +1114,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(signIn = null) }
     }
 
-    /** Removes every Plex secret, the cached rows and cached images from the device. */
     fun signOut() {
         refreshJob?.cancel()
         forgetPlex()
@@ -1288,12 +1171,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         const val SECRET_SERVER_TOKEN = "plex_server_token"
 
         const val REFRESH_INTERVAL_MS = 2 * 60 * 1000L
-        /** How long a check before playing may take before Foyer says it is connecting. */
         const val PLAY_CHECK_NOTICE_DELAY_MS = 700L
-        /** How long Plex may take to start a player for a title (it takes 1–2 s) before Foyer
-         *  gives it a fresh start. */
+        /** Plex starts a player within 1–2 s. */
         const val PLAY_CONFIRM_MS = 8_000L
-        /** After a fresh Plex home screen, how long before handing it the title again. */
         const val PLAY_RESTART_WAIT_MS = 2_500L
         const val PLAY_RETRIES = 2
         private const val TAG = "Foyer"
@@ -1302,7 +1182,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_WEATHER_PLACE = "weather_place"
         const val KEY_WEATHER_NOW = "weather_now"
         const val WEATHER_INTERVAL_MS = 30 * 60 * 1000L
-        /** A saved reading older than this isn't shown when Foyer starts. */
         const val WEATHER_MAX_AGE_MS = 3 * 60 * 60 * 1000L
         const val POLL_INTERVAL_MS = 2_000L
         const val SIGN_IN_TIMEOUT_MS = 10 * 60 * 1000L

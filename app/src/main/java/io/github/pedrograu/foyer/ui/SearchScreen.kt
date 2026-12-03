@@ -44,10 +44,6 @@ import androidx.tv.material3.Text
 import io.github.pedrograu.foyer.Poster
 import io.github.pedrograu.foyer.SearchState
 
-/**
- * Search: a text box (the TV's keyboard opens on it) and matching movies and shows as a
- * poster grid, updated as you type. "Done" on the keyboard moves down to the results.
- */
 @Composable
 internal fun SearchScreen(
     search: SearchState,

@@ -34,7 +34,6 @@ class MainActivity : ComponentActivity() {
         val actions = HomeActions(
             openApp = { app -> launch(app.launchIntent()) },
             openPoster = { poster ->
-                // Shows and seasons open their page here; movies and episodes play in Plex.
                 if (poster.item.type == "show" || poster.item.type == "season") {
                     viewModel.openShow(poster.item)
                 } else {
