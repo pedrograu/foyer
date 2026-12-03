@@ -15,6 +15,11 @@ You need an Android TV or Google TV (Android 8.0+), a Plex Media Server with the
 the TV, and a computer on the same network. A computer is needed because Google TV only lets
 the Home screen change over adb ([why](docs/DESIGN.md)).
 
+**Try it first, no computer needed**: open the [Downloader](https://aftvnews.com/downloader)
+app on the TV and enter code **4806552**. Google Play Protect warns about apps from outside
+the Play Store: choose to install anyway. Foyer appears in your Apps; making it the Home
+screen still needs the steps below.
+
 Clone this repository, open it in an AI coding agent (for example
 [Claude Code](https://claude.com/claude-code)) and say:
 

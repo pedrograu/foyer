@@ -2,7 +2,7 @@
 
 Temporary list; delete this file when it's done.
 
-- [ ] **Downloader code.** Register a short code in the Downloader app that points to the latest
+- [x] **Downloader code.** Register a short code in the Downloader app that points to the latest
   release APK, and add it to the README as a way to install without a computer.
 - [x] **Update from the app.** Check GitHub releases (at most once a day), download the APK,
   check its signing certificate against the release fingerprint, then install it with

@@ -127,6 +127,9 @@ for updates.
 
 Every release is signed with the same key, and `foyer.sh install --latest` checks the
 checksum and refuses an APK signed with any other (`RELEASE_CERT_SHA256` in `tools/foyer.sh`).
+The Downloader code (4806552, an AFTVnews short link to `releases/latest/download/foyer.apk`)
+skips that check on the first install; Android still refuses later updates signed with
+another key.
 To check a downloaded APK by hand, `apksigner verify --print-certs` should show this SHA-256
 certificate fingerprint:
 
