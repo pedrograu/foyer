@@ -39,8 +39,8 @@ loses the Plex sign-in).
 
 ### 2. GitHub Releases
 
-Releases go in the `pedrograu/foyer` repo itself, which must be public so anyone (and the
-Downloader app) can fetch them.
+Releases go in the `pedrograu/foyer` repo itself, which must be public so anyone can fetch
+them.
 
 - [x] MIT license (`LICENSE`).
 - [ ] Make the repo public (GitHub → Settings → Danger Zone → Change visibility).
@@ -64,49 +64,13 @@ If a build machine gets malware, its builds and keys can no longer be trusted, a
 have to move to a new key. So keep the key off the build machine's everyday
 disk, publish checksums, and keep builds reproducible from a tag.
 
-### 3. Short link and Downloader code
+### 3. No install without a computer
 
-For people who want Foyer as an ordinary app, without a computer. A short link sits between
-the Downloader code and GitHub, so moving the APKs elsewhere only means changing where the
-short link points. The code people type keeps working.
+Dropped: Downloader codes, short links and an in-app updater. Downloader can install Foyer
+only as an ordinary app; making it Home needs adb (see docs/DESIGN.md, "Why `lock` disables
+the stock launcher"). Updates are `tools/foyer.sh install --latest`.
 
-Downloader installs Foyer as an app in the Apps row. Making it Home still needs `foyer.sh`.
-
-- [ ] Create a short link that you can edit later (a kutt.to account, or a redirect on a domain
-      you own), pointing to
-      `github.com/pedrograu/foyer/releases/latest/download/foyer.apk`.
-- [ ] Register a Downloader code for the short link (aftvnews.com/downloader, your own account),
-      not for the GitHub URL.
-- [ ] Test on a TV: Downloader → code → install, with "install unknown apps" allowed for
-      Downloader.
-- [ ] README: the code and the short link, labelled "try it as an app". Making it Home stays
-      with `foyer.sh`.
-
-### 4. In-app updater
-
-Downloader users have no computer to run `foyer.sh install`, so without an updater they never
-get fixes. Check for a newer release, show what changed, then hand the APK to
-Android's install prompt. Android doesn't allow silent updates.
-
-- [ ] `release.sh --publish` also uploads `foyer.json` to the release:
-      `{versionCode, versionName, sha256, notes}`. The app reads
-      `.../releases/latest/download/foyer.json`, which avoids GitHub's API rate limit.
-- [ ] Check at most once a day, in the background, and never while something is playing. Show
-      "Update available" in the menu, with the notes. Add "Check for updates" and
-      "Automatic checks: on/off" to Foyer settings.
-- [ ] On "Update": stream the APK to the app's cache over HTTPS, check its SHA-256 against
-      `foyer.json`, and install it with `PackageInstaller`. Android itself refuses an APK signed
-      with another key. Delete the file afterwards.
-- [ ] Needs `REQUEST_INSTALL_PACKAGES`, and "install unknown apps" allowed for Foyer. The first
-      time, open that settings screen with a short explanation. `foyer.sh install` grants it over
-      adb (`appops set ... REQUEST_INSTALL_PACKAGES allow`), and `rollback` resets it. Add cases
-      to `tools/test/run.sh`.
-- [ ] Unit-test the `foyer.json` parsing and the version comparison. No Plex token is involved:
-      this request goes to GitHub, not to Plex.
-- [ ] Play builds (if ever) leave the updater out, because Play doesn't allow
-      `REQUEST_INSTALL_PACKAGES` for self-updates.
-
-### 5. Skip F-Droid for now
+### 4. Skip F-Droid for now
 
 F-Droid builds and signs apps with its own key, which conflicts with our key and fingerprint,
 and its future under Google's developer verification is the least clear. Revisit later.
@@ -128,7 +92,6 @@ Foyer:
   GitHub or anywhere else. This does not push Foyer onto the Play Store.
 - **TVs:** outside Play, enforcement "will only apply to mobile and tablet form factors" for now.
   Could change later.
-- **Downloader / browser installs** are the only path at risk, if TVs get covered.
 - **Two account types:**
   - Limited distribution: free, no government ID (needs a Google payments profile with a legal
     name), up to 50 devices that their owners approve. Enough for friends and family.

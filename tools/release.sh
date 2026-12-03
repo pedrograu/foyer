@@ -92,7 +92,7 @@ fi
 # ---------- publish ----------
 notes="Foyer $version.
 
-Install with tools/foyer.sh, or on the TV with the Downloader app (see the README).
+Install or update with: tools/foyer.sh install --latest (see the README).
 Certificate SHA-256: $CERT_SHA256"
 git tag -a "$tag" -m "Foyer $version"
 git push -q origin "$tag"
