@@ -33,12 +33,28 @@ Status: **v0.2**, tested on Google TV and Android TV.
 - An **Android TV or Google TV** with Android 8.0 or newer. TVs and streaming boxes both work.
 - A **Plex Media Server**, and the Plex app on the TV to play titles.
 - A computer on the same network as the TV, for the one-time setup, with **adb** (Android
-  platform-tools), `curl` and Python 3. Foyer's signed APK is downloaded from the latest
-  [release](https://github.com/pedrograu/foyer/releases/latest), so you don't need to build it.
-  With the one-prompt install, the agent checks for these and offers to install whatever is
-  missing.
+  platform-tools), `curl` and Python 3. With the one-prompt install, the agent checks for
+  these and offers to install whatever is missing.
 
-## Install with one prompt
+## Install
+
+Foyer is published as a signed APK on
+[GitHub Releases](https://github.com/pedrograu/foyer/releases/latest). You install it from a
+computer with `tools/foyer.sh`, which downloads the newest release, checks it and installs it
+over adb. A computer is needed because Google TV only lets the Home screen change over adb
+([why](docs/DESIGN.md)).
+
+Get the scripts with `git clone https://github.com/pedrograu/foyer.git`, or **Code → Download
+ZIP** on GitHub.
+
+Every release is signed with the same key. `foyer.sh` refuses an APK signed with any other.
+SHA-256 certificate fingerprint:
+
+```
+DB:A7:A2:B0:AE:8E:D0:33:63:20:AA:8A:EC:C9:D5:7D:5F:62:8A:26:08:4B:4E:9F:FC:B7:1D:99:25:51:C5:4E
+```
+
+### With one prompt
 
 Open this repository in an AI coding agent on your computer (for example
 [Claude Code](https://claude.com/claude-code)) and say:
@@ -50,7 +66,7 @@ and asks before each change. [PROMPT.md](PROMPT.md) has the full instructions it
 
 In Claude Code you can also type **`/install-tv`**, and **`/rollback-tv`** to undo.
 
-## Install by hand
+### By hand
 
 1. On the TV, turn on **Developer options** (Settings → Device Preferences → About → select
    **Build** 7 times), then **USB debugging** in Developer options. Note the TV's IP address.
@@ -77,6 +93,11 @@ tools/foyer.sh lock                          # only if the old Home screen keeps
 
 The script saves your TV's original setup before changing anything (in `~/.foyer/`), and
 does every step in the safe order for your system.
+
+### Update
+
+Run `tools/foyer.sh install --latest` again (USB debugging on). It installs over the current
+version and keeps your Plex sign-in.
 
 ## Undo
 

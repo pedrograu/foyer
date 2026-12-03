@@ -35,7 +35,7 @@ loses the Plex sign-in).
       macOS Keychain item `foyer-release-keystore`, path in `~/.gradle/gradle.properties`.
       SHA-256: `DB:A7:A2:B0:AE:8E:D0:33:63:20:AA:8A:EC:C9:D5:7D:5F:62:8A:26:08:4B:4E:9F:FC:B7:1D:99:25:51:C5:4E`
 - [ ] Reinstall once on every TV: the release-key build can't install over the debug-key build.
-- [ ] Publish the key's SHA-256 certificate fingerprint in the README.
+- [x] Publish the key's SHA-256 certificate fingerprint in the README.
 
 ### 2. GitHub Releases
 
@@ -58,7 +58,7 @@ them.
 - [x] `foyer.sh install --latest` downloads the newest release, checks its checksum and signer
       (`tools/apk-cert.py`, no Android SDK needed), then installs it. `install-tv`, `PROMPT.md`
       and the README use it; building from source is the fallback.
-- [ ] README: an "Install" section linking the latest release, and the fingerprint.
+- [x] README: an "Install" section linking the latest release, and the fingerprint.
 
 If a build machine gets malware, its builds and keys can no longer be trusted, and users
 have to move to a new key. So keep the key off the build machine's everyday
