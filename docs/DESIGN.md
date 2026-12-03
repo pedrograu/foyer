@@ -156,5 +156,8 @@ DB:A7:A2:B0:AE:8E:D0:33:63:20:AA:8A:EC:C9:D5:7D:5F:62:8A:26:08:4B:4E:9F:FC:B7:1D
   Home intent filter has a priority (2) no ordinary app can declare. Without a computer the only
   other ways are an accessibility service catching Home, or adb over the TV's own wireless
   debugging.
+- **No Play Store version**: a Play install couldn't become Home without adb anyway.
+- **Android developer verification** (2027) exempts adb installs, and outside Play covers
+  only phones and tablets for now. Recheck in 2027.
 - **Remote shortcut buttons** (YouTube, Prime Video, Apps) do nothing once the stock launcher
   is off. An accessibility service could fix this later.

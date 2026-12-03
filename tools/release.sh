@@ -8,7 +8,7 @@
 #   https://github.com/pedrograu/foyer/releases/latest/download/foyer.apk
 #
 # Needs JAVA_HOME and ANDROID_HOME for Gradle, and gh signed in for --publish. The release
-# key must be set up (see docs/RELEASE-PLAN.md, step 1): a debug-signed APK is refused.
+# key must be set up (see the signing config in app/build.gradle.kts): a debug-signed APK is refused.
 set -euo pipefail
 
 RELEASE_REPO="${FOYER_RELEASE_REPO:-pedrograu/foyer}"
