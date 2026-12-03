@@ -60,6 +60,11 @@ The build needs JDK 17–21 and the Android SDK (platform 35) via `ANDROID_HOME`
 - Ask the user before each `install`, `home`, `lock` or `rollback`.
 - Changing `foyer.sh`? Add a case to `tools/test/run.sh` (and `fake-adb.sh` if needed).
 
+**Comments**
+- Write code that explains itself: clear names, small functions. Don't add a comment by default.
+- Comment only what the code can't say: why something non-obvious is done (a platform quirk,
+  a safety order, a workaround). Never restate what a name or a line already says.
+
 **App conventions**
 - Data flows **server → SQLite → screen**: a refresh writes rows to Room; the UI observes
   Room. A new row type gets its own source, a row name in `data/Rows`, and a row in
