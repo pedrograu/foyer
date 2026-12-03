@@ -122,6 +122,7 @@ import io.github.pedrograu.foyer.LibraryState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import io.github.pedrograu.foyer.PlexState
 import io.github.pedrograu.foyer.Poster
+import io.github.pedrograu.foyer.ServerChoice
 import io.github.pedrograu.foyer.apps.AppEntry
 import io.github.pedrograu.foyer.apps.TvInput
 import io.github.pedrograu.foyer.apps.TopBarApps
@@ -160,6 +161,9 @@ class HomeActions(
     val searchWeatherPlace: (String) -> Unit = {},
     /** A place to show the weather for, or null for the guess from the internet address. */
     val chooseWeatherPlace: (WeatherPlace?) -> Unit = {},
+    val openServers: () -> Unit = {},
+    val closeServers: () -> Unit = {},
+    val chooseServer: (String) -> Unit = {},
 )
 
 /** How long focus rests on a tab before it opens. */
@@ -569,6 +573,10 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
                     inSettings = false
                     choosingLibraries = true
                 },
+                onServers = {
+                    inSettings = false
+                    actions.openServers()
+                },
                 onSignOut = {
                     inSettings = false
                     actions.signOut()
@@ -583,6 +591,13 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
         state.weatherSearch?.let { search ->
             WeatherPanel(search, state.weatherPlace, actions.searchWeatherPlace, actions.chooseWeatherPlace, onDismiss = {
                 actions.closeWeatherSearch()
+                focusOn("menu")
+            })
+        }
+
+        state.serverChoice?.let { choice ->
+            ServersPanel(choice, (state.plex as? PlexState.Ready)?.machineId, actions.chooseServer, onDismiss = {
+                actions.closeServers()
                 focusOn("menu")
             })
         }
@@ -1249,6 +1264,7 @@ private fun SettingsPanel(
     weatherPlace: String?,
     onWeather: () -> Unit,
     onLibraries: () -> Unit,
+    onServers: () -> Unit,
     onSignOut: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1270,10 +1286,10 @@ private fun SettingsPanel(
                     "Foyer settings",
                     listOf(
                         (weatherPlace?.let { "Weather: $it" } ?: "Weather") to onWeather,
+                        (serverName?.let { "Plex server: $it" } ?: "Plex server") to onServers,
                         "Libraries" to onLibraries,
                         "Sign out of Plex…" to { confirming = true },
                     ),
-                    note = serverName?.let { "Plex server: $it" },
                 )
             }
         }
@@ -1316,6 +1332,56 @@ private fun LibrariesPanel(library: LibraryState, onToggle: (String) -> Unit, on
                         Spacer(Modifier.width(12.dp))
                         Text(section.title, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (section.type == "movie") "Movies" else "TV", fontSize = 12.sp, color = LocalContentColor.current.copy(alpha = 0.6f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServersPanel(choice: ServerChoice, current: String?, onChoose: (String) -> Unit, onDismiss: () -> Unit) {
+    Popup(alignment = Alignment.Center, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        val first = remember { FocusRequester() }
+        LaunchedEffect(choice.loading) {
+            withFrameNanos { }
+            runCatching { first.requestFocus() }
+        }
+        Column(
+            Modifier.width(360.dp).background(Palette.surface, RoundedCornerShape(16.dp)).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("Plex server", fontSize = 13.sp, color = Palette.muted, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+            val message = when {
+                choice.loading -> "Finding your servers…"
+                choice.error != null -> choice.error
+                choice.switchingTo != null -> "Connecting…"
+                choice.servers.isEmpty() -> "No Plex servers found on this account."
+                else -> null
+            }
+            message?.let {
+                Text(it, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                        .let { m -> if (choice.servers.isEmpty()) m.focusRequester(first).focusable() else m })
+            }
+            choice.servers.forEachIndexed { index, server ->
+                Surface(
+                    onClick = { if (choice.switchingTo == null) onChoose(server.machineId) },
+                    modifier = Modifier.fillMaxWidth().let { if (index == 0) it.focusRequester(first) else it },
+                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+                    colors = ClickableSurfaceDefaults.colors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White,
+                        focusedContainerColor = Color.White,
+                        focusedContentColor = Palette.background,
+                    ),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CheckMark(server.machineId == current, LocalContentColor.current)
+                        Spacer(Modifier.width(12.dp))
+                        Text(server.name, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (server.owned) "Yours" else "Shared", fontSize = 12.sp, color = LocalContentColor.current.copy(alpha = 0.6f))
                     }
                 }
             }

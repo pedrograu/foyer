@@ -34,6 +34,7 @@ import io.github.pedrograu.foyer.plex.PlexIntents
 import io.github.pedrograu.foyer.plex.PlexItem
 import io.github.pedrograu.foyer.plex.PlexParsing
 import io.github.pedrograu.foyer.plex.PlexSection
+import io.github.pedrograu.foyer.plex.PlexServer
 import io.github.pedrograu.foyer.plex.PlexServerApi
 import io.github.pedrograu.foyer.security.TokenStore
 import io.github.pedrograu.foyer.ui.HeroText
@@ -100,6 +101,15 @@ data class WeatherSearch(
     val error: String? = null,
 )
 
+data class ServerOption(val machineId: String, val name: String, val owned: Boolean)
+
+data class ServerChoice(
+    val servers: List<ServerOption> = emptyList(),
+    val loading: Boolean = true,
+    val switchingTo: String? = null,
+    val error: String? = null,
+)
+
 /** The search screen: what was typed and what the server found. */
 data class SearchState(
     val query: String = "",
@@ -149,6 +159,7 @@ data class HomeState(
     val weatherPlace: WeatherPlace? = null,
     /** Non-null while choosing the weather's place. */
     val weatherSearch: WeatherSearch? = null,
+    val serverChoice: ServerChoice? = null,
     /** Counts the remote's Home presses: each one opens the apps panel with the first app focused. */
     val homePresses: Int = 0,
 ) {
@@ -218,6 +229,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private var lastRefresh: Long? = null
     private var refreshJob: Job? = null
     private var signInJob: Job? = null
+    private var serverChoiceJob: Job? = null
     private val libraryJobs = mutableMapOf<String, Job>()
     private var showJob: Job? = null
     /** A title being checked on the server before it opens in Plex (see [play]). */
@@ -1134,6 +1146,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val servers = account.servers(accountToken)
         val server = servers.firstOrNull { it.owned } ?: servers.firstOrNull()
             ?: throw PlexSetupException("No Plex Media Server found on this account.")
+        useServer(server, accountToken)
+        _state.update { it.copy(signIn = null) }
+    }
+
+    private suspend fun useServer(server: PlexServer, accountToken: String) {
         val serverToken = server.accessToken ?: accountToken
         val uri = account.pickConnection(server, serverToken)
             ?: throw PlexSetupException("Found \"${server.name}\" but can't reach it over HTTPS from this device.")
@@ -1146,8 +1163,66 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             .apply()
         api = null
         status.value = Status.Loading
-        _state.update { it.copy(signIn = null) }
         refreshPlex()
+    }
+
+    fun openServers() {
+        serverChoiceJob?.cancel()
+        _state.update { it.copy(serverChoice = ServerChoice()) }
+        serverChoiceJob = viewModelScope.launch {
+            val error = try {
+                val options = availableServers().map { ServerOption(it.machineId, it.name, it.owned) }
+                _state.update { it.copy(serverChoice = it.serverChoice?.copy(servers = options, loading = false)) }
+                return@launch
+            } catch (e: IOException) {
+                "Couldn't reach plex.tv. Check this device's internet connection."
+            } catch (e: JSONException) {
+                "Couldn't read the list of servers."
+            } catch (e: PlexSetupException) {
+                e.message
+            }
+            _state.update { it.copy(serverChoice = it.serverChoice?.copy(loading = false, error = error)) }
+        }
+    }
+
+    fun closeServers() {
+        serverChoiceJob?.cancel()
+        _state.update { it.copy(serverChoice = null) }
+    }
+
+    // The current server stays until the new one answers, so an unreachable one changes nothing.
+    fun chooseServer(machineId: String) {
+        if (machineId == prefs.getString(KEY_MACHINE_ID, null)) return closeServers()
+        serverChoiceJob?.cancel()
+        _state.update { it.copy(serverChoice = it.serverChoice?.copy(switchingTo = machineId, error = null)) }
+        serverChoiceJob = viewModelScope.launch {
+            val error = try {
+                val accountToken = secrets.get(SECRET_ACCOUNT_TOKEN) ?: throw PlexSetupException("Please sign in to Plex again.")
+                val server = availableServers().firstOrNull { it.machineId == machineId }
+                    ?: throw PlexSetupException("That server is no longer on this account.")
+                val serverToken = server.accessToken ?: accountToken
+                if (account.pickConnection(server, serverToken) == null) {
+                    throw PlexSetupException("Can't reach \"${server.name}\" over HTTPS from this device.")
+                }
+                refreshJob?.cancel()
+                forgetServerData(keepHidden = false).join()
+                useServer(server, accountToken)
+                _state.update { it.copy(serverChoice = null) }
+                return@launch
+            } catch (e: IOException) {
+                "Couldn't reach plex.tv. Check this device's internet connection."
+            } catch (e: JSONException) {
+                "Couldn't read the list of servers."
+            } catch (e: PlexSetupException) {
+                e.message
+            }
+            _state.update { it.copy(serverChoice = it.serverChoice?.copy(switchingTo = null, error = error)) }
+        }
+    }
+
+    private suspend fun availableServers(): List<PlexServer> {
+        val accountToken = secrets.get(SECRET_ACCOUNT_TOKEN) ?: throw PlexSetupException("Please sign in to Plex again.")
+        return PlexParsing.serverOrder(account.servers(accountToken))
     }
 
     fun cancelSignIn() {
@@ -1161,10 +1236,17 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         forgetPlex()
     }
 
-    @OptIn(ExperimentalCoilApi::class)
     private fun forgetPlex() {
         secrets.clear()
-        prefs.edit().remove(KEY_MACHINE_ID).remove(KEY_SERVER_NAME).remove(KEY_SERVER_URI).apply()
+        forgetServerData(keepHidden = true)
+        status.value = Status.SignedOut
+    }
+
+    // Library keys only mean something on their own server, so a switch drops the hidden ones.
+    @OptIn(ExperimentalCoilApi::class)
+    private fun forgetServerData(keepHidden: Boolean): Job {
+        prefs.edit().remove(KEY_MACHINE_ID).remove(KEY_SERVER_NAME).remove(KEY_SERVER_URI).remove(KEY_SECTIONS).apply()
+        if (!keepHidden) prefs.edit().remove(KEY_HIDDEN_SECTIONS).apply()
         Http.plexAuth.clear()
         api = null
         libraryJobs.values.forEach { it.cancel() }
@@ -1174,12 +1256,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         sectionRowJobs.clear()
         lastSectionRows.clear()
         noCardArt.clear()
-        prefs.edit().remove(KEY_SECTIONS).apply()
+        lastRefresh = null
         closeShow()
-        _state.update { it.copy(tab = null, library = LibraryState(hidden = it.library.hidden)) }
-        status.value = Status.SignedOut
+        closeSearch()
+        _state.update { it.copy(tab = null, library = LibraryState(hidden = if (keepHidden) it.library.hidden else emptySet())) }
         val context = getApplication<Application>()
-        viewModelScope.launch {
+        return viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 rows.clear()
                 context.imageLoader.memoryCache?.clear()

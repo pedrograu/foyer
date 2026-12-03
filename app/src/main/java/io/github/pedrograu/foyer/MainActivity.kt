@@ -66,6 +66,9 @@ class MainActivity : ComponentActivity() {
             closeWeatherSearch = viewModel::closeWeatherSearch,
             searchWeatherPlace = viewModel::searchWeatherPlace,
             chooseWeatherPlace = viewModel::chooseWeatherPlace,
+            openServers = viewModel::openServers,
+            closeServers = viewModel::closeServers,
+            chooseServer = viewModel::chooseServer,
             search = viewModel::search,
             goToShow = { poster ->
                 val item = poster.item

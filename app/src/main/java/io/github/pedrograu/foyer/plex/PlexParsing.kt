@@ -40,6 +40,9 @@ object PlexParsing {
             }
     }
 
+    fun serverOrder(servers: List<PlexServer>): List<PlexServer> =
+        servers.sortedWith(compareBy<PlexServer> { !it.owned }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+
     /**
      * Connections to try, best first. Only HTTPS is used, so the token is never sent in
      * clear text; relays are skipped because they are slow and bandwidth-limited.

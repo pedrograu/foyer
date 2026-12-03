@@ -47,6 +47,15 @@ class PlexParsingTest {
     }
 
     @Test
+    fun offersOwnServersFirstThenSharedOnesByName() {
+        fun server(name: String, owned: Boolean) = PlexServer(name, name, owned, null, emptyList())
+        val ordered = PlexParsing.serverOrder(
+            listOf(server("zoe", false), server("Home", true), server("ana", false), server("Attic", true)),
+        )
+        assertEquals(listOf("Attic", "Home", "ana", "zoe"), ordered.map { it.name })
+    }
+
+    @Test
     fun releaseDates() {
         val json = """
             {"MediaContainer":{"Metadata":[

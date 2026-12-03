@@ -9,7 +9,8 @@ A small, ad-free home screen for Android TV and Google TV, built around Plex.
   colours follow the art.
 - **A tab per Plex library** (movies and TV): the same rows for that library, then the whole
   library as posters, A–Z, with a letter strip to jump and filters for unwatched titles and
-  decades. Choose which libraries appear in Menu → Foyer settings → Libraries.
+  decades. Choose which libraries appear in Menu → Foyer settings → Libraries, and switch
+  to a server a friend shares with you in Menu → Foyer settings → Plex server.
 - **Show pages**: a show's seasons and episodes, with one button to resume or play the next
   episode.
 - **Search** your Plex library (🔍 at the right of the top bar), and **hold OK on a title** to play it from the

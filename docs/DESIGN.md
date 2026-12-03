@@ -251,7 +251,10 @@ The scarce resource is RAM, not storage, so the app keeps a lot on disk and litt
 2. You open **plex.tv/link** on your phone, sign in there and enter the code.
 3. The box polls the PIN every 2 s (for up to 10 minutes) and receives the account token.
 4. It asks `plex.tv/api/v2/resources` for your servers. It picks the one you own, and uses
-   that server's own access token.
+   that server's own access token. Menu → Foyer settings → Plex server lists the others,
+   including servers friends share with you (`owned=false`, each with its own access token
+   for you). Switching connects to the new server first, then clears the cached rows,
+   libraries and images of the old one.
 5. It tries the server's **HTTPS** connections, local first, and keeps the first that
    answers `/identity`.
 
