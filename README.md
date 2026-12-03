@@ -132,6 +132,7 @@ Needs JDK 17–21 and the Android SDK (platform 35, about 1–2 GB).
 ```bash
 ./gradlew testDebugUnitTest assembleRelease  # app tests + APK in app/build/outputs/apk/release/
 tools/test/run.sh                            # tests tools/foyer.sh against a simulated TV
+tools/release.sh [--publish]                 # tests, signed APK in build/release/, publish
 ```
 
 Architecture and security: [docs/DESIGN.md](docs/DESIGN.md). The README pictures are rendered

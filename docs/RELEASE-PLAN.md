@@ -1,6 +1,6 @@
 # Release plan
 
-Plan for publishing Foyer to other people. Step 1 in progress.
+Plan for publishing Foyer to other people. Step 1 done except the backup; step 2 in progress.
 
 ## Decision: GitHub Releases first, Play Store later (maybe)
 
@@ -39,7 +39,10 @@ loses the Plex sign-in).
 
 ### 2. GitHub Releases
 
-- [ ] A release script (`tools/release.sh`) that:
+The code repo stays private. APKs go to a public, releases-only repo,
+`pedrograu/foyer-releases`, so anyone (and the Downloader app) can fetch them.
+
+- [x] A release script (`tools/release.sh`) that:
   - runs `./gradlew testDebugUnitTest assembleRelease` and `tools/test/run.sh`
   - checks that `versionCode` / `versionName` were bumped and that a matching tag doesn't
     already exist
@@ -47,8 +50,8 @@ loses the Plex sign-in).
   - writes `foyer-<version>.apk` and its `.sha256`
 - [ ] Tag `v<version>` on `main`, and create the release with `gh release create`, attaching
       the APK and checksum.
-- [ ] Use a stable "latest" download URL (for example, a release asset always named
-      `foyer.apk` on the latest release).
+- [x] Use a stable "latest" download URL: every release also has a `foyer.apk` asset, at
+      github.com/pedrograu/foyer-releases/releases/latest/download/foyer.apk
 - [ ] `foyer.sh install` can install a downloaded release (`--apk <file>` or `--latest`), not
       only a local build. Check the checksum and signer before installing. Add cases to
       `tools/test/run.sh`.
