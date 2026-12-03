@@ -310,6 +310,12 @@ The app asks only for the `INTERNET` permission.
   the background, so this needs "Display over other apps" (`SYSTEM_ALERT_WINDOW`).
   `foyer.sh install` grants it with `appops`, and `rollback` resets it. Without it, Foyer
   behaves as before.
+- **Why `lock` disables the stock launcher**: holding Android's Home role isn't enough on TVs.
+  Tested on Android TV 11 (December 2026): Foyer asked for the role itself
+  (`RoleManager.createRequestRoleIntent`), Android granted it, and Home still opened the stock
+  launcher, whose Home intent filter has a higher priority (2) than an ordinary app can declare.
+  Without a computer, the only other ways are an accessibility service that catches the Home
+  button, or adb over the TV's own wireless debugging.
 - **Remote shortcut buttons** (YouTube, Prime Video, Apps) do nothing once the stock launcher
   is off. CleanYourTV solves this with an accessibility service; that's a candidate for a
   later iteration.

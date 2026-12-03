@@ -15,7 +15,6 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import io.github.pedrograu.foyer.apps.AppEntry
 import io.github.pedrograu.foyer.apps.AppRepository
-import io.github.pedrograu.foyer.apps.HomeRole
 import io.github.pedrograu.foyer.apps.TopBarApps
 import io.github.pedrograu.foyer.apps.TvInput
 import io.github.pedrograu.foyer.apps.TvInputs
@@ -152,7 +151,6 @@ data class HomeState(
     val weatherSearch: WeatherSearch? = null,
     /** Counts the remote's Home presses: each one opens the apps panel with the first app focused. */
     val homePresses: Int = 0,
-    val canAskToBeHome: Boolean = false,
 ) {
     /** The apps shown in the top bar. */
     val topBarApps: List<AppEntry>
@@ -935,20 +933,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         playWatchJob?.cancel() // back in Foyer: whatever Plex did, don't reopen it
-        _state.update { it.copy(canAskToBeHome = HomeRole.canAsk(getApplication())) }
         loadApps()
         refreshWeather()
         // A refresh already running (e.g. started by Home on the remote) isn't restarted.
         if (refreshJob?.isActive != true && Refresh.isDue(lastRefresh, SystemClock.elapsedRealtime(), REFRESH_INTERVAL_MS)) refreshPlex()
-    }
-
-    fun onHomeRoleAnswer(asked: Boolean, granted: Boolean) {
-        val notice = when {
-            granted -> "Foyer is now the Home screen. Press Home on the remote to check."
-            asked -> "Android didn't make Foyer the Home screen."
-            else -> "This TV doesn't let apps ask to be the Home screen."
-        }
-        _state.update { it.copy(notice = notice, canAskToBeHome = HomeRole.canAsk(getApplication())) }
     }
 
     fun loadApps() {

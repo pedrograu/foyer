@@ -8,7 +8,6 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,7 +15,6 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 import io.github.pedrograu.foyer.plex.PlexIntents
 import io.github.pedrograu.foyer.plex.PlexItem
-import io.github.pedrograu.foyer.apps.HomeRole
 import io.github.pedrograu.foyer.apps.TvInputs
 import io.github.pedrograu.foyer.ui.HomeActions
 import io.github.pedrograu.foyer.ui.HomeScreen
@@ -25,11 +23,6 @@ import io.github.pedrograu.foyer.ui.SignInScreen
 class MainActivity : ComponentActivity() {
 
     private val viewModel: HomeViewModel by viewModels()
-
-    // A TV may return without showing anything, so the role itself is checked, not the result code.
-    private val homeRoleRequest = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        viewModel.onHomeRoleAnswer(asked = true, granted = HomeRole.isHeld(this))
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,7 +72,6 @@ class MainActivity : ComponentActivity() {
                 val showKey = item.showKey
                 if (showKey != null) viewModel.openShow(item.copy(ratingKey = showKey, type = "show"))
             },
-            askToBeHome = ::askToBeHome,
         )
 
         setContent {
@@ -118,12 +110,6 @@ class MainActivity : ComponentActivity() {
         } catch (e: SecurityException) {
             toast("Can't open that app.")
         }
-    }
-
-    private fun askToBeHome() {
-        val request = HomeRole.requestIntent(this)
-        val started = request != null && runCatching { homeRoleRequest.launch(request) }.isSuccess
-        if (!started) viewModel.onHomeRoleAnswer(asked = false, granted = false)
     }
 
     private fun openInPlex(item: PlexItem, fromStart: Boolean) {
