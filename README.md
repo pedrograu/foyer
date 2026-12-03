@@ -115,4 +115,8 @@ Architecture and security: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## License
 
-[MIT](LICENSE)
+Copyright (C) 2026 pedrograu
+
+Foyer is free software under the [GNU General Public License v3.0](LICENSE). You may use,
+change and share it; any version you distribute, changed or not, must be GPL-3.0 too, with its
+source code.
