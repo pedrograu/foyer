@@ -63,13 +63,10 @@ No computer at hand? See [undo without a computer](PROMPT.md#without-a-computer)
 | ![The weather screen: light rain at 14° over a rainy sky, details for rain, wind, humidity, UV, sunrise and sunset, today's temperature curve with rain bars and a "Now" line, and a strip of seven days](docs/images/weather.png) | ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) |
 | **The weather**: the week, hour by hour. | **Server off**: rows come from the cache. |
 
-## Good to know
-
-- **Plex over HTTPS only**, through `*.plex.direct` addresses. If your router blocks them
-  ("DNS rebinding protection"), allow `plex.direct` in its settings.
-- **Settings** are in Menu → Foyer settings: libraries, Plex server, weather place, sign out.
-
 ## FAQ
+
+**Where are the settings?** Menu → Foyer settings: libraries, Plex server, weather place, sign
+out.
 
 **Why do I need a computer?** Google TV only lets the Home screen change over adb. You need it
 once to install, and again to update; turn USB debugging off afterwards.
