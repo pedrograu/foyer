@@ -7,7 +7,7 @@ Temporary list; delete this file when it's done.
 - [x] **Update from the app.** Check GitHub releases (at most once a day), download the APK,
   check its signing certificate against the release fingerprint, then install it with
   `PackageInstaller`. Updating no longer needs a computer.
-- [ ] **Grants from the TV itself.** Where Network debugging is on, connect to the TV's own adb
+- [x] **Grants from the TV itself.** Where Network debugging is on, connect to the TV's own adb
   (`127.0.0.1:5555`) after the user accepts the "Allow debugging?" prompt, and run the
   commands that need adb with no computer.
 - [ ] **Home button service (decide first).** An optional accessibility service that catches Home

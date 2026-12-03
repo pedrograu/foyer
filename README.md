@@ -11,14 +11,17 @@ An ad-free home screen for Android TV and Google TV that puts your Plex library 
 
 ## Install
 
-You need an Android TV or Google TV (Android 8.0+), a Plex Media Server with the Plex app on
-the TV, and a computer on the same network. A computer is needed because Google TV only lets
-the Home screen change over adb ([why](docs/DESIGN.md)).
+You need an Android TV or Google TV (Android 8.0+) and a Plex Media Server with the Plex app
+on the TV.
 
-**Try it first, no computer needed**: open the [Downloader](https://aftvnews.com/downloader)
-app on the TV and enter code **4806552**. Google Play Protect warns about apps from outside
-the Play Store: choose to install anyway. Foyer appears in your Apps; making it the Home
-screen still needs the steps below.
+**From the TV**: open the [Downloader](https://aftvnews.com/downloader) app and enter code
+**4806552**. Google Play Protect warns about apps from outside the Play Store: choose to
+install anyway. Open Foyer from your Apps, sign in, and choose **Menu → Make Foyer the Home
+screen**: it walks you through turning on USB debugging and does the rest. Some TVs keep
+their own Home screen first even then; Foyer tells you, and a computer fixes it once with
+`tools/foyer.sh lock`.
+
+**From a computer** on the same network:
 
 Clone this repository, open it in an AI coding agent (for example
 [Claude Code](https://claude.com/claude-code)) and say:
@@ -69,10 +72,12 @@ No computer at hand? See [undo without a computer](PROMPT.md#without-a-computer)
 Menu → Foyer settings: libraries, Plex server, weather place, sign
 out.
 
-### Why do I need a computer?
+### Do I need a computer?
 
-Google TV only lets the Home screen change over adb. You need it
-once to install; turn USB debugging off afterwards.
+Usually not. Google TV only lets the Home screen change over adb, and Foyer can use the TV's
+own (Menu → Make Foyer the Home screen). A computer is needed if the TV only offers wireless
+debugging with a pairing code, or to run `lock` when the stock Home screen keeps coming back.
+Turn USB debugging off afterwards either way.
 
 ### Can I go back to my old Home screen?
 

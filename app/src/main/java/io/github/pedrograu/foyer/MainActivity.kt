@@ -71,6 +71,10 @@ class MainActivity : ComponentActivity() {
             chooseServer = viewModel::chooseServer,
             installUpdate = ::installUpdate,
             checkForUpdate = { viewModel.checkForUpdate(manual = true) },
+            openHomeSetup = viewModel::openHomeSetup,
+            startHomeSetup = viewModel::startHomeSetup,
+            closeHomeSetup = viewModel::closeHomeSetup,
+            openDeveloperOptions = ::openDeveloperOptions,
             search = viewModel::search,
             goToShow = { poster ->
                 val item = poster.item
@@ -130,6 +134,18 @@ class MainActivity : ComponentActivity() {
             toast("Allow Foyer to install apps, then choose Update Foyer again.")
         } catch (e: ActivityNotFoundException) {
             toast("Allow Foyer to install apps in TV settings › Apps › Security, or run foyer.sh install --latest.")
+        }
+    }
+
+    private fun openDeveloperOptions() {
+        val developerOptionsOn = Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        val first = if (developerOptionsOn) Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS else Settings.ACTION_DEVICE_INFO_SETTINGS
+        for (action in listOf(first, Settings.ACTION_SETTINGS)) {
+            try {
+                return startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: ActivityNotFoundException) {
+                continue
+            }
         }
     }
 

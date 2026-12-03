@@ -39,6 +39,9 @@ import io.github.pedrograu.foyer.plex.PlexServerApi
 import io.github.pedrograu.foyer.security.TokenStore
 import io.github.pedrograu.foyer.ui.HeroText
 import io.github.pedrograu.foyer.ui.LibraryIndex
+import io.github.pedrograu.foyer.setup.AdbNeedsPairing
+import io.github.pedrograu.foyer.setup.SetupStatus
+import io.github.pedrograu.foyer.setup.TvSetup
 import io.github.pedrograu.foyer.update.AppUpdater
 import io.github.pedrograu.foyer.update.Release
 import io.github.pedrograu.foyer.update.Releases
@@ -62,10 +65,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONException
 import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.security.GeneralSecurityException
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -131,6 +138,14 @@ data class UpdateState(
     val busy: Boolean = false,
 )
 
+sealed interface HomeSetup {
+    data object Intro : HomeSetup
+    data object Connecting : HomeSetup
+    data object WaitingForAllow : HomeSetup
+    data class Done(val status: SetupStatus) : HomeSetup
+    data class Failed(val message: String) : HomeSetup
+}
+
 data class HomeState(
     val apps: List<AppEntry> = emptyList(),
     val inputs: List<TvInput> = emptyList(),
@@ -148,6 +163,8 @@ data class HomeState(
     val weatherSearch: WeatherSearch? = null,
     val serverChoice: ServerChoice? = null,
     val update: UpdateState = UpdateState(),
+    val setupStatus: SetupStatus? = null,
+    val homeSetup: HomeSetup? = null,
     /** Bumped by each Home press, which opens the apps panel with the first app focused. */
     val homePresses: Int = 0,
 ) {
@@ -227,6 +244,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private var weatherSearchJob: Job? = null
     private var lastWeather: Long? = null
     private val updater = AppUpdater(app)
+    private val tvSetup = TvSetup(app)
+    private var homeSetupJob: Job? = null
     private var updateJob: Job? = null
 
     init {
@@ -245,6 +264,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 ?.takeIf { Releases.isNewer(it, BuildConfig.VERSION_NAME) }?.let(Releases::release)
             _state.update { it.copy(update = it.update.copy(enabled = true, available = known)) }
             checkForUpdate(manual = false)
+        }
+        if (prefs.getBoolean(KEY_HOME_SETUP_RUNNING, false)) {
+            prefs.edit().remove(KEY_HOME_SETUP_RUNNING).apply()
+            _state.update { it.copy(homeSetup = HomeSetup.Done(tvSetup.status())) }
         }
         viewModelScope.launch {
             AppUpdater.installFailure.collect { message ->
@@ -710,6 +733,42 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun openHomeSetup() = _state.update { it.copy(homeSetup = HomeSetup.Intro) }
+
+    fun closeHomeSetup() {
+        homeSetupJob?.cancel()
+        prefs.edit().remove(KEY_HOME_SETUP_RUNNING).apply()
+        _state.update { it.copy(homeSetup = null, setupStatus = tvSetup.status()) }
+    }
+
+    fun startHomeSetup() {
+        if (homeSetupJob?.isActive == true) return
+        val commands = tvSetup.commands()
+        if (commands.isEmpty()) return _state.update { it.copy(homeSetup = HomeSetup.Done(tvSetup.status())) }
+        _state.update { it.copy(homeSetup = HomeSetup.Connecting) }
+        prefs.edit().putBoolean(KEY_HOME_SETUP_RUNNING, true).commit()
+        homeSetupJob = viewModelScope.launch {
+            val next = try {
+                val refused = tvSetup.runAndFindRefused(commands) { _state.update { it.copy(homeSetup = HomeSetup.WaitingForAllow) } }
+                if (refused == null) HomeSetup.Done(tvSetup.status())
+                else HomeSetup.Failed("The TV refused a step: $refused")
+            } catch (e: AdbNeedsPairing) {
+                HomeSetup.Failed("This TV only offers wireless debugging with a pairing code, which Foyer can't use yet. A computer can do it: tools/foyer.sh install --latest, then home.")
+            } catch (e: ConnectException) {
+                HomeSetup.Failed("USB debugging isn't on. Turn it on in Developer options (and Network debugging, if your TV has it), then try again.")
+            } catch (e: SocketTimeoutException) {
+                if (_state.value.homeSetup == HomeSetup.WaitingForAllow) HomeSetup.Failed("The TV didn't allow Foyer. Try again and choose Allow.")
+                else HomeSetup.Failed("The TV's debugging stopped answering. Try again.")
+            } catch (e: IOException) {
+                HomeSetup.Failed("Lost the connection to the TV's debugging. Try again.")
+            } catch (e: GeneralSecurityException) {
+                HomeSetup.Failed("This TV can't make the key Foyer needs. A computer can do it: tools/foyer.sh install --latest, then home.")
+            }
+            prefs.edit().remove(KEY_HOME_SETUP_RUNNING).apply()
+            if (isActive) _state.update { it.copy(homeSetup = next, setupStatus = tvSetup.status()) }
+        }
+    }
+
     fun clearNotice() = _state.update { it.copy(notice = null) }
 
     fun closeShow() {
@@ -935,6 +994,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         loadApps()
         refreshWeather()
         checkForUpdate(manual = false)
+        _state.update { it.copy(setupStatus = tvSetup.status()) }
         if (refreshJob?.isActive != true && Refresh.isDue(lastRefresh, SystemClock.elapsedRealtime(), REFRESH_INTERVAL_MS)) refreshPlex()
     }
 
@@ -1272,6 +1332,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         const val WEATHER_INTERVAL_MS = 30 * 60 * 1000L
         const val WEATHER_MAX_AGE_MS = 3 * 60 * 60 * 1000L
         const val POLL_INTERVAL_MS = 2_000L
+        const val KEY_HOME_SETUP_RUNNING = "home_setup_running"
         const val KEY_UPDATE_CHECKED_AT = "update_checked_at"
         const val KEY_UPDATE_VERSION = "update_version"
         const val UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000L

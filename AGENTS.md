@@ -38,6 +38,9 @@ tests first. No long-lived branches; hide unfinished features behind a switch.
 - Only through `tools/foyer.sh`. Never run `pm disable-user`, `pm enable`, `pm uninstall` or
   `cmd role` by hand: the script saves the original state and enforces the safe order
   (setup wizard before the launcher; rollback launcher first).
+- Foyer's own Home screen setup (`setup/`) uses the TV's adb for the steps of `install` and
+  `home` only, each only if missing. It never disables or removes a package; `lock` stays in
+  `foyer.sh`.
 - Never delete `~/.foyer/`: rollback depends on it.
 - Ask the user before each `install`, `home`, `lock` or `rollback`.
 - Changing `foyer.sh`? Add a case to `tools/test/run.sh` (and `fake-adb.sh` if needed).

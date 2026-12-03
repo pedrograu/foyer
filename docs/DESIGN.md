@@ -152,6 +152,22 @@ DB:A7:A2:B0:AE:8E:D0:33:63:20:AA:8A:EC:C9:D5:7D:5F:62:8A:26:08:4B:4E:9F:FC:B7:1D
   then on Foyer is the installer of record, and on Android 12+ updates install without one.
   Android stops Foyer to replace it and opens the new one as Home.
 
+## Home screen setup from the TV
+
+Menu → Make Foyer the Home screen (shown while a step is missing; always in Foyer settings).
+
+- Foyer connects to the TV's own adb at `127.0.0.1:5555`, which listens once USB or Network
+  debugging is on. `setup/AdbClient` speaks the adb protocol: a fresh 2048-bit RSA key per
+  run, kept only in memory, so the TV shows "Allow USB debugging?". Without "Always allow"
+  nothing stays authorized.
+- It runs only the missing steps of `foyer.sh install` and `home`: "Display over other apps",
+  the Home role (Android 10+), and "Install unknown apps" last, because changing that one
+  makes Android kill Foyer. A flag saved just before lets the restarted Foyer show the result.
+- Never `lock`: disabling system apps needs the saved state and safe order of `foyer.sh`.
+  On TVs whose stock launcher wins the Home intent anyway (see `lock` below), the result says
+  so.
+- Not supported yet: TVs with only "Wireless debugging" (TLS pairing). The setup reports it.
+
 ## Known limitations
 
 - **Opening a title in Plex**: Plex doesn't document its links. `PlexIntents` uses
@@ -173,8 +189,7 @@ DB:A7:A2:B0:AE:8E:D0:33:63:20:AA:8A:EC:C9:D5:7D:5F:62:8A:26:08:4B:4E:9F:FC:B7:1D
 - **Why `lock` disables the stock launcher**: holding Android's Home role isn't enough on TVs.
   On Android TV 11, Foyer was granted the role and Home still opened the stock launcher, whose
   Home intent filter has a priority (2) no ordinary app can declare. Without a computer the only
-  other ways are an accessibility service catching Home, or adb over the TV's own wireless
-  debugging.
+  other way is an accessibility service catching Home.
 - **No Play Store version**: a Play install couldn't become Home without adb anyway.
 - **Android developer verification** (2027) exempts adb installs, and outside Play covers
   only phones and tablets for now. Recheck in 2027.

@@ -418,9 +418,8 @@
   <div class="wrap">
     <div class="section-head reveal">
       <span class="kicker">Install</span>
-      <h2>Set up once, from your computer.</h2>
-      <p>Google TV only lets the home screen change from a computer, so you'll need one on the same network, once.</p>
-      <p>Just want to try it? In the <a href="https://aftvnews.com/downloader">Downloader</a> app on your TV, enter code <strong>4806552</strong> and, if Play Protect warns about an app from outside the Play Store, install anyway. Foyer appears in your Apps, no computer needed.</p>
+      <h2>Set up once, from the TV.</h2>
+      <p>In the <a href="https://aftvnews.com/downloader">Downloader</a> app on your TV, enter code <strong>4806552</strong> and, if Play Protect warns about an app from outside the Play Store, install anyway. Open Foyer, sign in, and choose Menu → Make Foyer the Home screen. Some TVs keep their own home screen first; for those, and if you prefer, a computer does it too.</p>
     </div>
 
     <div class="install-grid">
@@ -452,7 +451,7 @@ tools/foyer.sh home</code></pre>
     <div class="needs">
       <div class="need reveal"><strong>An Android TV or Google TV</strong>TV or streaming box, Android 8.0 or newer.</div>
       <div class="need reveal"><strong>A Plex Media Server</strong>And the Plex app on the TV, for playback.</div>
-      <div class="need reveal"><strong>A computer</strong>On the same network, once, for the install.</div>
+      <div class="need reveal"><strong>USB debugging</strong>Turned on for a minute, in the TV's Developer options.</div>
     </div>
 
     <div class="undo reveal">
@@ -470,7 +469,7 @@ tools/foyer.sh home</code></pre>
     </div>
     <div class="faq">
       <details class="reveal"><summary>Will it work on my TV?</summary><p>Any Android TV or Google TV, TV or streaming box, with Android 8.0 or newer.</p></details>
-      <details class="reveal"><summary>Why do I need a computer?</summary><p>Google TV only lets the home screen change over adb. You need it once to install; turn USB debugging off afterwards.</p></details>
+      <details class="reveal"><summary>Do I need a computer?</summary><p>Usually not: Foyer uses the TV's own debugging to make itself the home screen. A computer is needed if the TV only offers wireless debugging with a pairing code, or when the TV keeps its own home screen first.</p></details>
       <details class="reveal"><summary>Do I give Foyer my Plex password?</summary><p>No. You sign in with a code at plex.tv/link, and titles play in the Plex app.</p></details>
       <details class="reveal"><summary>Can I go back to my old home screen?</summary><p>Yes. <code>tools/foyer.sh rollback</code> puts back exactly what was there, and you can also undo it from the TV's Settings.</p></details>
       <details class="reveal"><summary>Can I use a server a friend shares with me?</summary><p>Yes: Menu → Foyer settings → Plex server.</p></details>

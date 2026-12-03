@@ -164,6 +164,10 @@ class HomeActions(
     val chooseServer: (String) -> Unit = {},
     val installUpdate: () -> Unit = {},
     val checkForUpdate: () -> Unit = {},
+    val openHomeSetup: () -> Unit = {},
+    val startHomeSetup: () -> Unit = {},
+    val closeHomeSetup: () -> Unit = {},
+    val openDeveloperOptions: () -> Unit = {},
 )
 
 private const val TAB_FOCUS_DELAY_MS = 250L
@@ -556,6 +560,10 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
             SettingsPanel(
                 serverName = (state.plex as? PlexState.Ready)?.serverName,
                 weatherPlace = state.weatherPlace?.name,
+                onHomeSetup = {
+                    inSettings = false
+                    actions.openHomeSetup()
+                },
                 onCheckForUpdate = if (state.update.enabled) {
                     {
                         inSettings = false
@@ -584,6 +592,13 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
                     focusOn("menu")
                 },
             )
+        }
+
+        state.homeSetup?.let { setup ->
+            HomeSetupPanel(setup, actions.startHomeSetup, actions.openDeveloperOptions, onDismiss = {
+                actions.closeHomeSetup()
+                focusOn("menu")
+            })
         }
 
         state.weatherSearch?.let { search ->
@@ -1018,6 +1033,7 @@ private fun AppsPanel(
                 "Menu",
                 listOfNotNull(
                     state.update.available?.takeIf { !state.update.busy }?.let { "Update Foyer to ${it.version}" to actions.installUpdate },
+                    ("Make Foyer the Home screen" to actions.openHomeSetup).takeIf { state.setupStatus?.complete == false },
                     ("Inputs" to onInputs).takeIf { state.inputs.isNotEmpty() },
                     ("Foyer settings" to onSettings).takeIf { state.plex is PlexState.Ready },
                     "TV settings" to actions.openSettings,
@@ -1203,6 +1219,7 @@ private fun DrawScope.editHints(scale: Float, left: Boolean, right: Boolean) {
 private fun SettingsPanel(
     serverName: String?,
     weatherPlace: String?,
+    onHomeSetup: () -> Unit,
     onCheckForUpdate: (() -> Unit)?,
     onWeather: () -> Unit,
     onLibraries: () -> Unit,
@@ -1230,6 +1247,7 @@ private fun SettingsPanel(
                         (weatherPlace?.let { "Weather: $it" } ?: "Weather") to onWeather,
                         (serverName?.let { "Plex server: $it" } ?: "Plex server") to onServers,
                         "Libraries" to onLibraries,
+                        "Home screen setup" to onHomeSetup,
                         onCheckForUpdate?.let { "Check for updates" to it },
                         "Sign out of Plex…" to { confirming = true },
                     ),
