@@ -4,15 +4,14 @@
 #   tools/release.sh              build and check only; the APKs land in build/release/
 #   tools/release.sh --publish    also tag v<version> here and create the GitHub release
 #
-# The code repo is private; APKs are published to a public, releases-only repo, so a stable
-# link always serves the newest APK (used by the Downloader app and the README):
-#   https://github.com/pedrograu/foyer-releases/releases/latest/download/foyer.apk
+# Every release also has a foyer.apk asset, so one link always serves the newest APK:
+#   https://github.com/pedrograu/foyer/releases/latest/download/foyer.apk
 #
 # Needs JAVA_HOME and ANDROID_HOME for Gradle, and gh signed in for --publish. The release
 # key must be set up (see docs/RELEASE-PLAN.md, step 1): a debug-signed APK is refused.
 set -euo pipefail
 
-RELEASE_REPO="${FOYER_RELEASE_REPO:-pedrograu/foyer-releases}"
+RELEASE_REPO="${FOYER_RELEASE_REPO:-pedrograu/foyer}"
 # SHA-256 of the release key's certificate. Published in the README; never changes.
 CERT_SHA256="dba7a2b0ae8ed0336320aa8aecc9d57d5f628a26084b4e9ffcb71d992551c54e"
 

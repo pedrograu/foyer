@@ -137,3 +137,7 @@ tools/release.sh [--publish]                 # tests, signed APK in build/releas
 
 Architecture and security: [docs/DESIGN.md](docs/DESIGN.md). The README pictures are rendered
 from the app's code; to refresh them, follow [update-screenshots](.claude/skills/update-screenshots/SKILL.md).
+
+## License
+
+[MIT](LICENSE)

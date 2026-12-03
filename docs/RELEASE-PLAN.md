@@ -39,8 +39,11 @@ loses the Plex sign-in).
 
 ### 2. GitHub Releases
 
-The code repo stays private. APKs go to a public, releases-only repo,
-`pedrograu/foyer-releases`, so anyone (and the Downloader app) can fetch them.
+Releases go in the `pedrograu/foyer` repo itself, which must be public so anyone (and the
+Downloader app) can fetch them.
+
+- [x] MIT license (`LICENSE`).
+- [ ] Make the repo public (GitHub → Settings → Danger Zone → Change visibility).
 
 - [x] A release script (`tools/release.sh`) that:
   - runs `./gradlew testDebugUnitTest assembleRelease` and `tools/test/run.sh`
@@ -51,7 +54,7 @@ The code repo stays private. APKs go to a public, releases-only repo,
 - [ ] Tag `v<version>` on `main`, and create the release with `gh release create`, attaching
       the APK and checksum.
 - [x] Use a stable "latest" download URL: every release also has a `foyer.apk` asset, at
-      github.com/pedrograu/foyer-releases/releases/latest/download/foyer.apk
+      github.com/pedrograu/foyer/releases/latest/download/foyer.apk
 - [ ] `foyer.sh install` can install a downloaded release (`--apk <file>` or `--latest`), not
       only a local build. Check the checksum and signer before installing. Add cases to
       `tools/test/run.sh`.
@@ -71,7 +74,7 @@ Downloader installs Foyer as an app in the Apps row. Making it Home still needs 
 
 - [ ] Create a short link that you can edit later (a kutt.to account, or a redirect on a domain
       you own), pointing to
-      `github.com/pedrograu/foyer-releases/releases/latest/download/foyer.apk`.
+      `github.com/pedrograu/foyer/releases/latest/download/foyer.apk`.
 - [ ] Register a Downloader code for the short link (aftvnews.com/downloader, your own account),
       not for the GitHub URL.
 - [ ] Test on a TV: Downloader → code → install, with "install unknown apps" allowed for
