@@ -7,6 +7,22 @@ plugins {
     id("app.cash.paparazzi")
 }
 
+// Release signing key (docs/RELEASE-PLAN.md, step 1). The keystore path comes from
+// `foyer.releaseStoreFile` in ~/.gradle/gradle.properties, and its password from
+// FOYER_RELEASE_PASSWORD or the macOS Keychain item "foyer-release-keystore". Never put either in
+// this repo. Without them, release builds are signed with the debug key so anyone can build.
+val releaseStoreFile = providers.gradleProperty("foyer.releaseStoreFile").orNull
+    ?.let { file(it) }?.takeIf { it.isFile }
+val releasePassword: String? = releaseStoreFile?.let {
+    System.getenv("FOYER_RELEASE_PASSWORD")?.takeIf { it.isNotEmpty() }
+        ?: runCatching {
+            providers.exec {
+                commandLine("security", "find-generic-password", "-s", "foyer-release-keystore", "-w")
+                isIgnoreExitValue = true
+            }.standardOutput.asText.get().trim().takeIf { it.isNotEmpty() }
+        }.getOrNull()
+}
+
 android {
     namespace = "io.github.pedrograu.foyer"
     compileSdk = 35
@@ -19,15 +35,26 @@ android {
         versionName = "0.2.0"
     }
 
+    signingConfigs {
+        if (releaseStoreFile != null && releasePassword != null) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releasePassword
+                keyAlias = "foyer"
+                keyPassword = releasePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with this computer's debug key, so the optimized build installs over a debug
-            // build (keeping the Plex sign-in). Debug builds run Compose several times slower,
-            // which is very visible on a low-end TV: install this one for real use.
-            signingConfig = signingConfigs.getByName("debug")
+            // Debug builds run Compose several times slower, which is very visible on a low-end
+            // TV: install this one for real use. Signed with the release key when it's set up
+            // (see above), else with the debug key. The two can't install over each other.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 

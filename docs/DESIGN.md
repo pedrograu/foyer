@@ -205,8 +205,10 @@ adding one more source and one more row, without changing the rest.
 
 - Install the **release** build (`./gradlew assembleRelease`; `foyer.sh install` picks it).
   The debug build runs Compose several times slower, which on a low-end TV means seconds
-  per key press. The release build is signed with the computer's debug key, so it installs
-  over a debug build and keeps the Plex sign-in.
+  per key press. The release build is signed with the release key when
+  `foyer.releaseStoreFile` and its password are set up (see `app/build.gradle.kts`), else with
+  the debug key. Builds signed with different keys can't install over each other: switching
+  means uninstalling, which loses the Plex sign-in.
 - The hero background (picture plus two gradients) is drawn into its own cached layer
   (`CompositingStrategy.Offscreen`), so focus animations don't redraw a full-screen picture
   each frame; the window's own background is removed because the screen paints its own.

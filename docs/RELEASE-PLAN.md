@@ -1,0 +1,122 @@
+# Release plan
+
+Plan for publishing Foyer to other people. Step 1 in progress.
+
+## Decision: GitHub Releases first, Play Store later (maybe)
+
+Distribute signed APKs on GitHub Releases, and
+keep `tools/foyer.sh install` as the main way to install.
+
+Why not the Play Store first:
+
+- Google TV has no "choose default Home" setting. Foyer becomes the Home screen only because
+  `foyer.sh lock` disables the stock launcher over adb. A Play install would be an ordinary app
+  in the Apps row unless the user also runs the adb step.
+- Play needs more work before the first release (see [Play Store](#later-play-store)).
+- Anyone who wants Foyer as Home already needs a computer and adb, so installing the APK the
+  same way costs them nothing extra.
+
+## Steps
+
+### 1. Real release signing key
+
+Today `app/build.gradle.kts` signs release builds with this computer's debug key. Lose that key
+or move to a new computer, and existing installs can't be updated without uninstalling (which
+loses the Plex sign-in).
+
+- [x] Generate a release key (`keytool -genkeypair ...`) **on the developer's machine**. It
+      never goes into the repo, a chat, or a CI log.
+- [ ] Back it up and store it off the everyday disk (a password manager or an offline copy).
+      Losing it means users have to reinstall; leaking it means anyone can ship "updates".
+- [x] Add a `release` signing config that reads the keystore path and passwords from
+      `~/.gradle/gradle.properties` or environment variables. Fall back to the debug key when
+      they're missing, so `assembleRelease` still works for contributors.
+      Done: keystore at `~/.foyer-signing/foyer-release.jks` (alias `foyer`), password in the
+      macOS Keychain item `foyer-release-keystore`, path in `~/.gradle/gradle.properties`.
+      SHA-256: `DB:A7:A2:B0:AE:8E:D0:33:63:20:AA:8A:EC:C9:D5:7D:5F:62:8A:26:08:4B:4E:9F:FC:B7:1D:99:25:51:C5:4E`
+- [ ] Reinstall once on every TV: the release-key build can't install over the debug-key build.
+- [ ] Publish the key's SHA-256 certificate fingerprint in the README.
+
+### 2. GitHub Releases
+
+- [ ] A release script (`tools/release.sh`) that:
+  - runs `./gradlew testDebugUnitTest assembleRelease` and `tools/test/run.sh`
+  - checks that `versionCode` / `versionName` were bumped and that a matching tag doesn't
+    already exist
+  - verifies the APK signature against the published fingerprint (`apksigner verify --print-certs`)
+  - writes `foyer-<version>.apk` and its `.sha256`
+- [ ] Tag `v<version>` on `main`, and create the release with `gh release create`, attaching
+      the APK and checksum.
+- [ ] Use a stable "latest" download URL (for example, a release asset always named
+      `foyer.apk` on the latest release).
+- [ ] `foyer.sh install` can install a downloaded release (`--apk <file>` or `--latest`), not
+      only a local build. Check the checksum and signer before installing. Add cases to
+      `tools/test/run.sh`.
+- [ ] README: an "Install" section linking the latest release, and the fingerprint.
+
+If a build machine gets malware, its builds and keys can no longer be
+trusted, and users had to move to a new key. So keep the key off the build machine's everyday
+disk, publish checksums, and keep builds reproducible from a tag.
+
+### 3. Optional: Downloader code
+
+For people who want Foyer as an ordinary app, without a computer: register the latest-APK URL
+with the Downloader app (aftvnews.com/downloader) and put the code in the README.
+
+### 4. Optional: in-app update check
+
+Show "Update available" when a newer GitHub release exists. Installing from inside the app
+would need `REQUEST_INSTALL_PACKAGES` and the "install unknown apps" permission, so start with
+just a notice that sends the user to `foyer.sh install`.
+
+### 5. Skip F-Droid for now
+
+F-Droid builds and signs apps with its own key, which conflicts with our key and fingerprint,
+and its future under Google's developer verification is the least clear. Revisit later.
+
+## Watch: Android developer verification (2027)
+
+Apps on certified Android devices must come from developers registered with Google (package
+names and proof of the signing key). Apps from unregistered developers are blocked, except
+through an "advanced flow" (developer mode, restart, 24-hour wait, then a warning per install).
+Enforcement started on 2026-09-30 in Brazil, Indonesia, Singapore and Thailand; global in 2027.
+The campaign against it is at keepandroidopen.org.
+
+What Google's FAQ (developer.android.com/developer-verification, checked 2026-12-03) says for
+Foyer:
+
+- **adb installs** (`foyer.sh`) are exempt: "Apps installed using ADB won't require
+  verification." Foyer's main install path is unaffected, registered or not.
+- **Registration is not Play distribution.** Registered developers keep shipping APKs from
+  GitHub or anywhere else. This does not push Foyer onto the Play Store.
+- **TVs:** outside Play, enforcement "will only apply to mobile and tablet form factors" for now.
+  Could change later.
+- **Downloader / browser installs** are the only path at risk, if TVs get covered.
+- **Two account types:**
+  - Limited distribution: free, no government ID (needs a Google payments profile with a legal
+    name), up to 50 devices that their owners approve. Enough for friends and family.
+  - Full distribution: $25 and ID, no device limit.
+- **If needed:** register, using the release key from step 1. Users would notice nothing.
+
+- [ ] Recheck in 2027: whether TVs become covered outside Play.
+
+## Later: Play Store
+
+Only worth it if a Play install is useful even without being Home. Work needed:
+
+- [ ] Developer account ($25, identity check). New personal accounts must run a **closed test
+      with 12+ testers for 14 days** before production.
+- [ ] Play App Signing with an upload key; build an AAB (`./gradlew bundleRelease`).
+- [ ] Raise `targetSdk` (currently 34) to Play's current minimum and retest on a TV.
+- [ ] Privacy policy at a public URL: the app talks to plex.tv, the user's Plex server,
+      Open-Meteo, and ipapi.co (which sees the TV's IP address to guess its location).
+- [ ] Data safety form: approximate location (from IP, via ipapi.co), Plex token (stored
+      encrypted, never shared), no ads, no analytics.
+- [ ] Turn on Android TV in Play Console (Advanced settings → Form factors), and pass the TV
+      quality review (D-pad only, banner, no touchscreen required).
+- [ ] Store listing: 512×512 icon, 1280×720 TV banner, 16:9 TV screenshots, descriptions,
+      content rating. "Works with Plex" in the text is fine; no "Plex" in the title, no Plex
+      logo.
+- [ ] `SYSTEM_ALERT_WINDOW` is a restricted permission on Play. Justify it, or leave it out of
+      the Play build (it only restarts Plex when Plex drops a title).
+- [ ] Open question: how Google TV review treats an app that declares the `HOME` intent filter.
