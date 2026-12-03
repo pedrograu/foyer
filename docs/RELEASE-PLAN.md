@@ -1,6 +1,6 @@
 # Release plan
 
-Plan for publishing Foyer to other people. Step 1 done except the backup; step 2 in progress.
+Plan for publishing Foyer to other people. 0.2.0 is published; open items below.
 
 ## Decision: GitHub Releases first, Play Store later (maybe)
 
@@ -43,7 +43,7 @@ Releases go in the `pedrograu/foyer` repo itself, which must be public so anyone
 them.
 
 - [x] MIT license (`LICENSE`).
-- [ ] Make the repo public (GitHub → Settings → Danger Zone → Change visibility).
+- [x] Make the repo public.
 
 - [x] A release script (`tools/release.sh`) that:
   - runs `./gradlew testDebugUnitTest assembleRelease` and `tools/test/run.sh`
@@ -51,7 +51,7 @@ them.
     already exist
   - verifies the APK signature against the published fingerprint (`apksigner verify --print-certs`)
   - writes `foyer-<version>.apk` and its `.sha256`
-- [ ] Tag `v<version>` on `main`, and create the release with `gh release create`, attaching
+- [x] Tag `v<version>` on `main`, and create the release with `gh release create`, attaching
       the APK and checksum.
 - [x] Use a stable "latest" download URL: every release also has a `foyer.apk` asset, at
       github.com/pedrograu/foyer/releases/latest/download/foyer.apk
