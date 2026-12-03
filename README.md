@@ -9,8 +9,6 @@ An ad-free home screen for Android TV and Google TV that puts your Plex library 
 - **Your apps and the weather** one press away.
 - **Nothing else**: no ads, no recommendations, no tracking.
 
-Status: **v0.2**, tested on Google TV and Android TV.
-
 ## Install
 
 You need an Android TV or Google TV (Android 8.0+), a Plex Media Server with the Plex app on

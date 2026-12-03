@@ -5,41 +5,22 @@ description: Undo the Foyer installation on a TV, restoring the original Home sc
 
 # Roll back Foyer on a TV
 
-1. **Connect.** Ask for the TV's IP if you don't have it, and check that USB debugging is still
-   on (Developer options). Then:
+1. Ask for the TV's IP and check that USB debugging is still on. Then:
    ```bash
    tools/foyer.sh connect <tv-ip>
-   TV=<tv-ip>:5555 tools/foyer.sh status
+   TV=<tv-ip>:5555 tools/foyer.sh status     # current and original Home, what was disabled
    ```
-   `status` shows the current Home app, the original one, and what the script disabled.
-   The saved state is in `~/.foyer/<device>.state`. Don't edit or delete it.
-
-2. **Ask** whether the user also wants Foyer removed, and confirm before running:
+2. Ask whether to also remove Foyer, and confirm before running one of:
    ```bash
-   TV=<tv-ip>:5555 tools/foyer.sh rollback --yes               # keep Foyer installed
-   TV=<tv-ip>:5555 tools/foyer.sh rollback --uninstall --yes   # also remove it
+   TV=<tv-ip>:5555 tools/foyer.sh rollback --yes
+   TV=<tv-ip>:5555 tools/foyer.sh rollback --uninstall --yes
    ```
-   It re-enables the stock launcher first, makes the original Home app the Home screen,
-   then re-enables the Google TV setup wizard and anything else it disabled. Don't do these
-   steps by hand.
+   It restores everything in the safe order. Don't do any step by hand, and don't edit or
+   delete `~/.foyer/`. Without a saved state (another computer), it re-enables the known stock
+   launchers and setup wizard; tell the user.
+3. Ask the user to press Home: the TV's own home screen should appear. Then they can turn USB
+   debugging off.
 
-3. **Verify with the user.** Ask them to press Home: the TV's own home screen should appear.
-   Then tell them they can turn USB debugging off.
-
-## If there's no saved state
-
-For example, the rollback is running from another computer. `rollback` still re-enables the
-known stock launchers and the Google TV setup wizard, and restores the stock launcher as
-Home. Tell the user that's what happened.
-
-## If adb can't connect
-
-The user can undo it on the TV itself, from Settings (open it from Foyer's Settings button
-or the remote):
-
-1. Settings → Apps → See all apps → **Show system apps** → *Google TV Home* (or *Android TV
-   Home*) → **Enable**.
-2. On Google TV, re-enable the setup wizard the same way, **after** the Home app.
-3. Settings → Apps → Foyer → **Uninstall**.
-
-The order matters: never uninstall Foyer while the stock launcher is still disabled.
+If adb can't connect, walk the user through
+[undo without a computer](../../../PROMPT.md#without-a-computer). The order matters: never
+uninstall Foyer while the stock launcher is still disabled.
