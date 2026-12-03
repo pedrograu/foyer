@@ -160,6 +160,7 @@ class HomeActions(
     val searchWeatherPlace: (String) -> Unit = {},
     /** A place to show the weather for, or null for the guess from the internet address. */
     val chooseWeatherPlace: (WeatherPlace?) -> Unit = {},
+    val askToBeHome: () -> Unit = {},
 )
 
 /** How long focus rests on a tab before it opens. */
@@ -1049,6 +1050,7 @@ private fun AppsPanel(
                 listOfNotNull(
                     ("Inputs" to onInputs).takeIf { state.inputs.isNotEmpty() },
                     ("Foyer settings" to onSettings).takeIf { state.plex is PlexState.Ready },
+                    ("Make Foyer the Home screen" to actions.askToBeHome).takeIf { state.canAskToBeHome },
                     "TV settings" to actions.openSettings,
                 ),
                 modifier = Modifier.focusRequester(requester("menu")),

@@ -7,10 +7,7 @@ plugins {
     id("app.cash.paparazzi")
 }
 
-// Release signing key (docs/RELEASE-PLAN.md, step 1). The keystore path comes from
-// `foyer.releaseStoreFile` in ~/.gradle/gradle.properties, and its password from
-// FOYER_RELEASE_PASSWORD or the macOS Keychain item "foyer-release-keystore". Never put either in
-// this repo. Without them, release builds are signed with the debug key so anyone can build.
+// The release key and its password never go in this repo. Without them, release builds fall back to the debug key so anyone can build.
 val releaseStoreFile = providers.gradleProperty("foyer.releaseStoreFile").orNull
     ?.let { file(it) }?.takeIf { it.isFile }
 val releasePassword: String? = releaseStoreFile?.let {
@@ -52,8 +49,7 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Debug builds run Compose several times slower, which is very visible on a low-end
-            // TV: install this one for real use. Signed with the release key when it's set up
-            // (see above), else with the debug key. The two can't install over each other.
+            // TV: install this one for real use.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
