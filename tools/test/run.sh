@@ -116,6 +116,8 @@ run remove-old --yes
 expect "running it again is harmless"          'grep -q "Nothing to remove" $FAKE_TV/out'
 run rollback --yes
 expect "rollback brings back the stock launcher" '[[ $(cat $FAKE_TV/home) == com.google.android.tvlauncher ]] && [[ ! -s $FAKE_TV/disabled ]]'
+run install "$FAKE_TV/app.apk"
+expect "install after rollback ignores old state" '! grep -q DISABLED= $FOYER_STATE_DIR/FAKE123.state && ! grep -q "Copied this TV" $FAKE_TV/out'
 
 echo "remove-old never leaves rollback pointing at TV Home"
 setup

@@ -123,10 +123,11 @@ state_set()  {
 }
 
 # State saved under the old name still describes this TV (e.g. a launcher it disabled):
-# copy it once. It is copied, never moved, so the old file stays as it was.
+# copy it once. It is copied, never moved, so the old file stays as it was. After a rollback
+# it no longer describes the TV, so it is never copied again.
 adopt_old_state() {
   local f old; f="$(state_file)"; old="$OLD_STATE_DIR/$(device_id).state"
-  if [[ ! -f "$f" && -f "$old" ]]; then
+  if [[ ! -f "$f" && ! -f "$f.rolled-back" && -f "$old" ]]; then
     mkdir -p "$STATE_DIR"; cp "$old" "$f"
     ok "Copied this TV's saved state from $old"
   fi
