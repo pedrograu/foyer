@@ -122,3 +122,14 @@ TV=<tv-ip>:5555 tools/foyer.sh rollback --uninstall # also remove Foyer
 
 Rollback re-enables everything the script disabled, stock launcher first, and makes the
 original Home app the Home screen again. It needs USB debugging on.
+
+### Without a computer
+
+From the TV's own Settings (Foyer's Settings button or the remote's settings button opens them):
+
+- **If `lock` was never run**: Settings → Apps → Foyer → **Uninstall**. The TV goes back to its
+  own Home screen.
+- **If `lock` was run**: first Settings → Apps → See all apps → **Show system apps** → *Google TV
+  Home* (or *Android TV Home*) → **Enable**. Only then uninstall Foyer. On Google TV, also
+  re-enable the setup wizard the same way, after the Home app. Its name in the list varies;
+  `tools/foyer.sh status` shows the package (`com.google.android.tungsten.setupwraith`).
