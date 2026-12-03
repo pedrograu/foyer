@@ -4,8 +4,8 @@ Plan for publishing Foyer to other people. Step 1 done except the backup; step 2
 
 ## Decision: GitHub Releases first, Play Store later (maybe)
 
-Distribute signed APKs on GitHub Releases, and
-keep `tools/foyer.sh install` as the main way to install.
+Distribute signed APKs on GitHub Releases, and keep `tools/foyer.sh install` as the main way
+to install.
 
 Why not the Play Store first:
 
@@ -57,16 +57,15 @@ The code repo stays private. APKs go to a public, releases-only repo,
       `tools/test/run.sh`.
 - [ ] README: an "Install" section linking the latest release, and the fingerprint.
 
-If a build machine gets malware, its builds and keys can no longer be
-trusted, and users had to move to a new key. So keep the key off the build machine's everyday
+If a build machine gets malware, its builds and keys can no longer be trusted, and users
+have to move to a new key. So keep the key off the build machine's everyday
 disk, publish checksums, and keep builds reproducible from a tag.
 
 ### 3. Short link and Downloader code
 
-For people who want Foyer as an ordinary app, without a computer.
-A short link sits between the Downloader code and GitHub, so
-moving the APKs elsewhere only means changing where the short link points. The code people
-type keeps working.
+For people who want Foyer as an ordinary app, without a computer. A short link sits between
+the Downloader code and GitHub, so moving the APKs elsewhere only means changing where the
+short link points. The code people type keeps working.
 
 Downloader installs Foyer as an app in the Apps row. Making it Home still needs `foyer.sh`.
 

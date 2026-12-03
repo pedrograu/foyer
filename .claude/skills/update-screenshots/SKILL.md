@@ -12,7 +12,7 @@ artwork.
 1. **Record each test in its own run.** In a single JVM, image loads in later tests can
    miss the rendered frame:
    ```bash
-   for t in home homeOffline signedOut signIn movies show weather heroTransitions; do
+   for t in home homeApps homeOffline signedOut signIn movies show weather heroTransitions; do
      ./gradlew -q recordPaparazziDebug --tests "*ScreenshotTest.$t"
    done
    ```
@@ -26,6 +26,7 @@ artwork.
    | Test | File |
    |---|---|
    | `home` | `docs/images/home.png` |
+   | `homeApps` | `docs/images/apps.png` |
    | `homeOffline` | `docs/images/home-offline.png` |
    | `signedOut` | `docs/images/signed-out.png` |
    | `signIn` | `docs/images/sign-in.png` |
