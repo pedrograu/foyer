@@ -94,11 +94,6 @@ play in the Plex app.
 
 Yes: Menu → Foyer settings → Plex server.
 
-### How do I change the top-bar apps?
-
-Select a **+** to add one. Hold OK on an app, then
-Left/Right to move it, Down to remove it, OK when done.
-
 ### How do I update?
 
 Run `tools/foyer.sh install --latest` again. You stay signed in.
