@@ -26,6 +26,7 @@ run install "$FAKE_TV/app.apk"
 expect "install keeps the stock Home"          '[[ $(cat $FAKE_TV/home) == com.google.android.apps.tv.launcherx ]]'
 expect "original Home saved before changes"    'grep -q "ORIGINAL_HOME=com.google.android.apps.tv.launcherx" $FOYER_STATE_DIR/FAKE123.state'
 expect "install lets Foyer reopen Plex"        'grep -qx "appops io.github.pedrograu.foyer SYSTEM_ALERT_WINDOW allow" $FAKE_TV/log'
+expect "install lets Foyer update itself"      'grep -qx "appops io.github.pedrograu.foyer REQUEST_INSTALL_PACKAGES allow" $FAKE_TV/log'
 run home
 expect "home makes Foyer the Home app"         '[[ $(cat $FAKE_TV/home) == io.github.pedrograu.foyer ]]'
 run lock --yes
@@ -39,6 +40,7 @@ expect "rollback re-enables setup wizard"      '! grep -q setupwraith $FAKE_TV/d
 expect "nothing left disabled"                 '[[ ! -s $FAKE_TV/disabled ]]'
 expect "Foyer still installed"                 'grep -qx io.github.pedrograu.foyer $FAKE_TV/installed'
 expect "rollback takes back the Plex reopening" 'grep -qx "appops io.github.pedrograu.foyer SYSTEM_ALERT_WINDOW default" $FAKE_TV/log'
+expect "rollback takes back self-updates"      'grep -qx "appops io.github.pedrograu.foyer REQUEST_INSTALL_PACKAGES default" $FAKE_TV/log'
 
 echo "Lock refuses when Wi-Fi belongs to the setup wizard"
 setup com.google.android.tungsten.setupwraith

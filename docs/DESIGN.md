@@ -119,8 +119,9 @@ RAM is scarce, storage isn't: keep a lot on disk and little in memory.
 | Revoked or stolen | Sign-out, or a 401 from the server, wipes it. Revoke at plex.tv → Authorized Devices. |
 | Cache reveals what you watch | No tokens or full URLs, app-private, no backups. Sign-out deletes the database and image caches. |
 
-The app asks only for `INTERNET`, plus "Display over other apps", granted by `foyer.sh`
-(see Known limitations).
+The app asks only for `INTERNET`, plus two permissions granted by `foyer.sh` and taken back
+by `rollback`: "Display over other apps" (see Known limitations) and "Install unknown apps",
+for updates.
 
 ## Release signing
 
@@ -132,6 +133,21 @@ certificate fingerprint:
 ```
 DB:A7:A2:B0:AE:8E:D0:33:63:20:AA:8A:EC:C9:D5:7D:5F:62:8A:26:08:4B:4E:9F:FC:B7:1D:99:25:51:C5:4E
 ```
+
+## Updates from the app
+
+- Once a day (and from Foyer settings → Check for updates) Foyer reads GitHub's latest
+  release. If it is newer, Menu → Update Foyer appears.
+- The APK URL is built from the version (`releases/download/v<x>/foyer-<x>.apk`), never taken
+  from the API's answer. Before installing, Foyer checks the downloaded APK's package name,
+  version, a higher `versionCode` and a single signer whose SHA-256 is the release
+  certificate (`RELEASE_CERT_SHA256`, read from `foyer.sh` at build time). Anything else is
+  deleted.
+- Only a release-signed Foyer checks for updates; a debug or self-signed build couldn't
+  install over itself anyway.
+- Installed with `PackageInstaller`. Android shows a confirm screen the first time; from
+  then on Foyer is the installer of record, and on Android 12+ updates install without one.
+  Android stops Foyer to replace it and opens the new one as Home.
 
 ## Known limitations
 

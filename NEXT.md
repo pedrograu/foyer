@@ -4,7 +4,7 @@ Temporary list; delete this file when it's done.
 
 - [ ] **Downloader code.** Register a short code in the Downloader app that points to the latest
   release APK, and add it to the README as a way to install without a computer.
-- [ ] **Update from the app.** Check GitHub releases (at most once a day), download the APK,
+- [x] **Update from the app.** Check GitHub releases (at most once a day), download the APK,
   check its signing certificate against the release fingerprint, then install it with
   `PackageInstaller`. Updating no longer needs a computer.
 - [ ] **Grants from the TV itself.** Where Network debugging is on, connect to the TV's own adb

@@ -20,6 +20,10 @@ val releasePassword: String? = releaseStoreFile?.let {
         }.getOrNull()
 }
 
+val releaseCertSha256: String = Regex("""RELEASE_CERT_SHA256="\$\{FOYER_RELEASE_CERT_SHA256:-([0-9a-f]{64})\}"""")
+    .find(rootProject.file("tools/foyer.sh").readText())?.groupValues?.get(1)
+    ?: error("RELEASE_CERT_SHA256 not found in tools/foyer.sh")
+
 android {
     namespace = "io.github.pedrograu.foyer"
     compileSdk = 35
@@ -30,6 +34,7 @@ android {
         targetSdk = 34
         versionCode = 2
         versionName = "0.2.0"
+        buildConfigField("String", "RELEASE_CERT_SHA256", "\"$releaseCertSha256\"")
     }
 
     signingConfigs {

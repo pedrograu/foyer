@@ -2,6 +2,7 @@ package io.github.pedrograu.foyer
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -68,6 +69,8 @@ class MainActivity : ComponentActivity() {
             openServers = viewModel::openServers,
             closeServers = viewModel::closeServers,
             chooseServer = viewModel::chooseServer,
+            installUpdate = ::installUpdate,
+            checkForUpdate = { viewModel.checkForUpdate(manual = true) },
             search = viewModel::search,
             goToShow = { poster ->
                 val item = poster.item
@@ -118,6 +121,16 @@ class MainActivity : ComponentActivity() {
         val plex = viewModel.state.value.plex as? PlexState.Ready
         val opened = plex != null && PlexIntents.open(this, plex.machineId, item, fromStart)
         if (!opened) toast("Install the Plex app to play this.")
+    }
+
+    private fun installUpdate() {
+        if (packageManager.canRequestPackageInstalls()) return viewModel.installUpdate()
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            toast("Allow Foyer to install apps, then choose Update Foyer again.")
+        } catch (e: ActivityNotFoundException) {
+            toast("Allow Foyer to install apps in TV settings › Apps › Security, or run foyer.sh install --latest.")
+        }
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()

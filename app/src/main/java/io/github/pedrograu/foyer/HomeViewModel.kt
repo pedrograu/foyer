@@ -39,6 +39,9 @@ import io.github.pedrograu.foyer.plex.PlexServerApi
 import io.github.pedrograu.foyer.security.TokenStore
 import io.github.pedrograu.foyer.ui.HeroText
 import io.github.pedrograu.foyer.ui.LibraryIndex
+import io.github.pedrograu.foyer.update.AppUpdater
+import io.github.pedrograu.foyer.update.Release
+import io.github.pedrograu.foyer.update.Releases
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
@@ -122,6 +125,12 @@ data class ShowPage(
     val returnTo: String? = null,
 )
 
+data class UpdateState(
+    val enabled: Boolean = false,
+    val available: Release? = null,
+    val busy: Boolean = false,
+)
+
 data class HomeState(
     val apps: List<AppEntry> = emptyList(),
     val inputs: List<TvInput> = emptyList(),
@@ -138,6 +147,7 @@ data class HomeState(
     val weatherPlace: WeatherPlace? = null,
     val weatherSearch: WeatherSearch? = null,
     val serverChoice: ServerChoice? = null,
+    val update: UpdateState = UpdateState(),
     /** Bumped by each Home press, which opens the apps panel with the first app focused. */
     val homePresses: Int = 0,
 ) {
@@ -216,6 +226,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private var weatherJob: Job? = null
     private var weatherSearchJob: Job? = null
     private var lastWeather: Long? = null
+    private val updater = AppUpdater(app)
+    private var updateJob: Job? = null
 
     init {
         val savedNow = prefs.getString(KEY_WEATHER_NOW, null)?.let(WeatherParsing::decodeNow)
@@ -224,6 +236,23 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(weatherPlace = prefs.getString(KEY_WEATHER_PLACE, null)?.let(WeatherParsing::decodePlace), weather = savedNow)
         }
         refreshWeather()
+    }
+
+    init {
+        viewModelScope.launch {
+            if (!updater.isReleaseSigned()) return@launch
+            val known = prefs.getString(KEY_UPDATE_VERSION, null)
+                ?.takeIf { Releases.isNewer(it, BuildConfig.VERSION_NAME) }?.let(Releases::release)
+            _state.update { it.copy(update = it.update.copy(enabled = true, available = known)) }
+            checkForUpdate(manual = false)
+        }
+        viewModelScope.launch {
+            AppUpdater.installFailure.collect { message ->
+                if (message == null) return@collect
+                AppUpdater.installFailure.value = null
+                _state.update { it.copy(notice = message, update = it.update.copy(busy = false)) }
+            }
+        }
     }
 
     init {
@@ -623,6 +652,64 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun checkForUpdate(manual: Boolean) {
+        val update = _state.value.update
+        if (!update.enabled || update.busy || updateJob?.isActive == true) return
+        val now = System.currentTimeMillis()
+        val last = prefs.getLong(KEY_UPDATE_CHECKED_AT, 0L)
+        if (!manual && now - last in 0..UPDATE_INTERVAL_MS) return
+        updateJob = viewModelScope.launch {
+            val release = try {
+                updater.latest()
+            } catch (e: IOException) {
+                if (manual) _state.update { it.copy(notice = "Couldn't check for updates. Is the TV online?") }
+                return@launch
+            } catch (e: JSONException) {
+                if (manual) _state.update { it.copy(notice = "Couldn't check for updates.") }
+                return@launch
+            }
+            prefs.edit().putLong(KEY_UPDATE_CHECKED_AT, now).apply()
+            val newer = release?.takeIf { Releases.isNewer(it.version, BuildConfig.VERSION_NAME) }
+            if (newer == null) updater.clearDownload()
+            val announce = newer != null && (manual || prefs.getString(KEY_UPDATE_VERSION, null) != newer.version)
+            prefs.edit().putString(KEY_UPDATE_VERSION, newer?.version).apply()
+            _state.update {
+                it.copy(
+                    update = it.update.copy(available = newer),
+                    notice = when {
+                        announce -> "Foyer ${newer!!.version} is available: Menu → Update Foyer."
+                        manual -> "Foyer is up to date (${BuildConfig.VERSION_NAME})."
+                        else -> it.notice
+                    },
+                )
+            }
+        }
+    }
+
+    fun installUpdate() {
+        val update = _state.value.update
+        val release = update.available ?: return
+        if (update.busy) return
+        updateJob?.cancel()
+        _state.update { it.copy(update = it.update.copy(busy = true), notice = "Downloading Foyer ${release.version}…") }
+        updateJob = viewModelScope.launch {
+            val failure = try {
+                val apk = updater.download(release)
+                if (apk == null) {
+                    "The download isn't a genuine Foyer release, so it wasn't installed."
+                } else {
+                    updater.install(apk)
+                    null
+                }
+            } catch (e: IOException) {
+                "Couldn't download the update. Try again in a moment."
+            } catch (e: SecurityException) {
+                "Android didn't let Foyer install the update."
+            }
+            if (failure != null) _state.update { it.copy(notice = failure, update = it.update.copy(busy = false)) }
+        }
+    }
+
     fun clearNotice() = _state.update { it.copy(notice = null) }
 
     fun closeShow() {
@@ -847,6 +934,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         playWatchJob?.cancel() // back in Foyer: don't reopen Plex
         loadApps()
         refreshWeather()
+        checkForUpdate(manual = false)
         if (refreshJob?.isActive != true && Refresh.isDue(lastRefresh, SystemClock.elapsedRealtime(), REFRESH_INTERVAL_MS)) refreshPlex()
     }
 
@@ -1184,6 +1272,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         const val WEATHER_INTERVAL_MS = 30 * 60 * 1000L
         const val WEATHER_MAX_AGE_MS = 3 * 60 * 60 * 1000L
         const val POLL_INTERVAL_MS = 2_000L
+        const val KEY_UPDATE_CHECKED_AT = "update_checked_at"
+        const val KEY_UPDATE_VERSION = "update_version"
+        const val UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000L
         const val SIGN_IN_TIMEOUT_MS = 10 * 60 * 1000L
     }
 }

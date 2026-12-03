@@ -32,7 +32,7 @@ tools/foyer.sh install --latest          # open Foyer from Apps and sign in to t
 tools/foyer.sh home                      # make it the Home screen
 ```
 
-[PROMPT.md](PROMPT.md) has every step in detail. Run `install --latest` again to update.
+[PROMPT.md](PROMPT.md) has every step in detail.
 
 Releases are on [GitHub](https://github.com/pedrograu/foyer/releases/latest), all signed with
 one key; `foyer.sh` refuses any other ([fingerprint](docs/DESIGN.md#release-signing)).
@@ -67,7 +67,7 @@ out.
 ### Why do I need a computer?
 
 Google TV only lets the Home screen change over adb. You need it
-once to install, and again to update; turn USB debugging off afterwards.
+once to install; turn USB debugging off afterwards.
 
 ### Can I go back to my old Home screen?
 
@@ -90,7 +90,9 @@ Yes: Menu → Foyer settings → Plex server.
 
 ### How do I update?
 
-Run `tools/foyer.sh install --latest` again. You stay signed in.
+Foyer checks for a new version once a day. When there is one, choose **Menu → Update Foyer**
+and confirm. Menu → Foyer settings → Check for updates looks right away. From a computer,
+`tools/foyer.sh install --latest` also works. You stay signed in either way.
 
 ### What does it connect to?
 

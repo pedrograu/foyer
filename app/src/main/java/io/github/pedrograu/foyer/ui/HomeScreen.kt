@@ -162,6 +162,8 @@ class HomeActions(
     val openServers: () -> Unit = {},
     val closeServers: () -> Unit = {},
     val chooseServer: (String) -> Unit = {},
+    val installUpdate: () -> Unit = {},
+    val checkForUpdate: () -> Unit = {},
 )
 
 private const val TAB_FOCUS_DELAY_MS = 250L
@@ -554,6 +556,13 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
             SettingsPanel(
                 serverName = (state.plex as? PlexState.Ready)?.serverName,
                 weatherPlace = state.weatherPlace?.name,
+                onCheckForUpdate = if (state.update.enabled) {
+                    {
+                        inSettings = false
+                        focusOn("menu")
+                        actions.checkForUpdate()
+                    }
+                } else null,
                 onWeather = {
                     inSettings = false
                     actions.openWeatherSearch()
@@ -1008,6 +1017,7 @@ private fun AppsPanel(
             MenuPill(
                 "Menu",
                 listOfNotNull(
+                    state.update.available?.takeIf { !state.update.busy }?.let { "Update Foyer to ${it.version}" to actions.installUpdate },
                     ("Inputs" to onInputs).takeIf { state.inputs.isNotEmpty() },
                     ("Foyer settings" to onSettings).takeIf { state.plex is PlexState.Ready },
                     "TV settings" to actions.openSettings,
@@ -1193,6 +1203,7 @@ private fun DrawScope.editHints(scale: Float, left: Boolean, right: Boolean) {
 private fun SettingsPanel(
     serverName: String?,
     weatherPlace: String?,
+    onCheckForUpdate: (() -> Unit)?,
     onWeather: () -> Unit,
     onLibraries: () -> Unit,
     onServers: () -> Unit,
@@ -1215,10 +1226,11 @@ private fun SettingsPanel(
             key("settings") {
                 MenuList(
                     "Foyer settings",
-                    listOf(
+                    listOfNotNull(
                         (weatherPlace?.let { "Weather: $it" } ?: "Weather") to onWeather,
                         (serverName?.let { "Plex server: $it" } ?: "Plex server") to onServers,
                         "Libraries" to onLibraries,
+                        onCheckForUpdate?.let { "Check for updates" to it },
                         "Sign out of Plex…" to { confirming = true },
                     ),
                 )
