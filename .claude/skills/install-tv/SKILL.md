@@ -12,9 +12,10 @@ Before starting:
 
 1. This must run on the user's own computer, on the same network as the TV. If you are in a
    cloud environment that can't reach the user's home network, say so and stop.
-2. Check that `adb` is available (`command -v adb`), and find the APK
-   (`app/build/outputs/apk/release/app-release.apk` from `./gradlew assembleRelease`, or a path
-   the user gives). Don't install the debug build on a TV: it is several times slower.
+2. Check that `adb`, `curl` and `python3` are available. Install with
+   `tools/foyer.sh install --latest`, which downloads the signed release and checks it. Build
+   from source only if the user asks or there is no release yet, and never install the debug
+   build on a TV: it is several times slower.
 3. If the user gave an IP address in their message, use it. Otherwise ask for it at the connect
    step.
 

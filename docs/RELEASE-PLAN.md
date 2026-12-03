@@ -55,9 +55,9 @@ Downloader app) can fetch them.
       the APK and checksum.
 - [x] Use a stable "latest" download URL: every release also has a `foyer.apk` asset, at
       github.com/pedrograu/foyer/releases/latest/download/foyer.apk
-- [ ] `foyer.sh install` can install a downloaded release (`--apk <file>` or `--latest`), not
-      only a local build. Check the checksum and signer before installing. Add cases to
-      `tools/test/run.sh`.
+- [x] `foyer.sh install --latest` downloads the newest release, checks its checksum and signer
+      (`tools/apk-cert.py`, no Android SDK needed), then installs it. `install-tv`, `PROMPT.md`
+      and the README use it; building from source is the fallback.
 - [ ] README: an "Install" section linking the latest release, and the fingerprint.
 
 If a build machine gets malware, its builds and keys can no longer be trusted, and users

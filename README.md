@@ -33,8 +33,10 @@ Status: **v0.2**, tested on Google TV and Android TV.
 - An **Android TV or Google TV** with Android 8.0 or newer. TVs and streaming boxes both work.
 - A **Plex Media Server**, and the Plex app on the TV to play titles.
 - A computer on the same network as the TV, for the one-time setup, with **adb** (Android
-  platform-tools) and the tools to build the app (see [Development](#development)). With the
-  one-prompt install, the agent checks for these and offers to install whatever is missing.
+  platform-tools), `curl` and Python 3. Foyer's signed APK is downloaded from the latest
+  [release](https://github.com/pedrograu/foyer/releases/latest), so you don't need to build it.
+  With the one-prompt install, the agent checks for these and offers to install whatever is
+  missing.
 
 ## Install with one prompt
 
@@ -59,7 +61,7 @@ In Claude Code you can also type **`/install-tv`**, and **`/rollback-tv`** to un
 tools/foyer.sh connect 192.168.1.50          # your TV's IP; choose "Allow" on the TV
 export TV=192.168.1.50:5555
 tools/foyer.sh check                         # what's on the TV, and any warnings
-tools/foyer.sh install                       # installs Foyer; your Home screen doesn't change yet
+tools/foyer.sh install --latest              # downloads, checks and installs Foyer; Home doesn't change yet
 ```
 
 4. Open **Foyer** from the TV's Apps list, choose **Sign in to Plex**, and enter the code at

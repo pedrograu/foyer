@@ -31,12 +31,13 @@ points, stop, say exactly what to do, and wait for them to confirm.
 - `adb` (Android platform-tools). If it's missing, install it: `brew install android-platform-tools`
   on macOS, the `android-tools-adb`/`android-tools` package on Linux, or the platform-tools
   zip from developer.android.com on Windows.
-- The APK. Build the optimized one with `./gradlew assembleRelease`
-  (`app/build/outputs/apk/release/app-release.apk`, which `install` picks by default), or use a
-  path the user gives you. The debug build works but is far too slow on TV hardware. Building
-  needs JDK 17–21 and the
-  Android SDK (platform 35); install them if missing, and ask the user first, because the SDK is
-  a large download.
+- `curl` and `python3`, which `install --latest` uses to download the signed APK from the
+  latest GitHub release and check its checksum and signer. No build is needed.
+- Build from source only if the user asks, or if there is no release yet (`install --latest`
+  says it couldn't download): `./gradlew assembleRelease`, which needs JDK 17–21 and the Android
+  SDK (platform 35). Ask the user before installing those, because the SDK is a large download.
+  `install` without `--latest` picks `app/build/outputs/apk/release/app-release.apk`. Never
+  install the debug build: it is far too slow on TV hardware.
 
 ### 2. Turn on debugging on the TV (user)
 
@@ -71,7 +72,7 @@ This matters before step 6.
 ### 4. Install and try it, without changing Home
 
 ```bash
-TV=<tv-ip>:5555 tools/foyer.sh install [path/to/app.apk]
+TV=<tv-ip>:5555 tools/foyer.sh install --latest    # or a path to an APK built from source
 ```
 
 Ask the user to open **Foyer** from the TV's Apps list. Have them:

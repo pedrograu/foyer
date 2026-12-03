@@ -12,16 +12,15 @@
 set -euo pipefail
 
 RELEASE_REPO="${FOYER_RELEASE_REPO:-pedrograu/foyer}"
-# SHA-256 of the release key's certificate. Published in the README; never changes.
-CERT_SHA256="dba7a2b0ae8ed0336320aa8aecc9d57d5f628a26084b4e9ffcb71d992551c54e"
-
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+CERT_SHA256="$(sed -nE 's/^RELEASE_CERT_SHA256="\$\{FOYER_RELEASE_CERT_SHA256:-([0-9a-f]{64})\}"$/\1/p' "$ROOT/tools/foyer.sh")"
 OUT="$ROOT/build/release"
 cd "$ROOT"
 
 say()  { printf '%s\n' "$*"; }
 ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
 die()  { printf '\033[31mError:\033[0m %s\n' "$*" >&2; exit 1; }
+[[ -n "$CERT_SHA256" ]] || die "Couldn't read RELEASE_CERT_SHA256 from tools/foyer.sh."
 
 publish=false
 case "${1:-}" in

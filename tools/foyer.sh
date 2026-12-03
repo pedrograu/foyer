@@ -3,7 +3,8 @@
 #
 #   tools/foyer.sh connect <tv-ip>      connect over the network (accept the prompt on the TV)
 #   tools/foyer.sh check                show the device, current Home app and what would change
-#   tools/foyer.sh install [apk]        install or update Foyer (does not change Home)
+#   tools/foyer.sh install [apk]        install or update Foyer from a local build (does not change Home)
+#   tools/foyer.sh install --latest     download the newest release, check it, and install it
 #   tools/foyer.sh home                 make Foyer the Home app (stock launcher stays enabled)
 #   tools/foyer.sh lock [--yes]         disable the stock launcher so it can't take Home back
 #   tools/foyer.sh rollback [--uninstall] [--yes]
@@ -27,6 +28,10 @@ OLD_STATE_DIR="${FOYER_OLD_STATE_DIR:-$HOME/.tvhome}"
 ADB="${ADB:-adb}"
 # The optimized (release) build is much faster on TV hardware; the debug build is a fallback.
 APK_DIR="${FOYER_APK_DIR:-$(cd "$(dirname "$0")/.." && pwd)/app/build/outputs/apk}"
+TOOLS_DIR="$(cd "$(dirname "$0")" && pwd)"
+RELEASE_URL="${FOYER_RELEASE_URL:-https://github.com/pedrograu/foyer/releases/latest/download}"
+# SHA-256 of Foyer's release signing certificate (also used by tools/release.sh).
+RELEASE_CERT_SHA256="${FOYER_RELEASE_CERT_SHA256:-dba7a2b0ae8ed0336320aa8aecc9d57d5f628a26084b4e9ffcb71d992551c54e}"
 default_apk() {
   if [[ -f "$APK_DIR/release/app-release.apk" ]]; then echo "$APK_DIR/release/app-release.apk"
   else echo "$APK_DIR/debug/app-debug.apk"; fi
@@ -219,9 +224,37 @@ allow_background_starts() {
   fi
 }
 
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
+  else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+
+# Downloads the newest release into LATEST_APK, refusing it unless its checksum matches the
+# release's SHA256SUMS and it's signed with Foyer's release key.
+download_latest() {
+  command -v curl >/dev/null 2>&1 || die "curl not found."
+  command -v python3 >/dev/null 2>&1 || die "python3 not found; it's needed to check who signed the APK."
+  local dir; dir="$(mktemp -d)"
+  trap "rm -rf '$dir'" EXIT
+  curl -fsSL -o "$dir/foyer.apk" "$RELEASE_URL/foyer.apk" \
+    && curl -fsSL -o "$dir/SHA256SUMS" "$RELEASE_URL/SHA256SUMS" \
+    || die "Couldn't download the latest release from $RELEASE_URL."
+  local expected; expected="$(awk '$2 == "foyer.apk" { print $1 }' "$dir/SHA256SUMS")"
+  [[ -n "$expected" && "$(sha256_of "$dir/foyer.apk")" == "$expected" ]] \
+    || die "The downloaded APK doesn't match the release's checksum. Nothing was installed."
+  local cert; cert="$(python3 -I "$TOOLS_DIR/apk-cert.py" "$dir/foyer.apk")" \
+    || die "Couldn't read who signed the downloaded APK. Nothing was installed."
+  [[ "$cert" == "$RELEASE_CERT_SHA256" ]] \
+    || die "The downloaded APK isn't signed with Foyer's release key. Nothing was installed."
+  ok "Downloaded the latest release and checked its checksum and signer"
+  LATEST_APK="$dir/foyer.apk"
+}
+
 cmd_install() {
   require_device
-  local apk="${1:-$(default_apk)}"
+  local apk
+  if [[ "${1:-}" == --latest ]]; then download_latest; apk="$LATEST_APK"
+  else apk="${1:-$(default_apk)}"; fi
   [[ -f "$apk" ]] || die "APK not found: $apk. Build it with ./gradlew assembleRelease, or pass the APK path."
   (( $(sdk) >= 26 )) || die "Android 8.0 or newer is required."
   save_original_state

@@ -128,5 +128,30 @@ echo ORIGINAL_HOME=io.github.pedrograu.tvhome > "$FOYER_OLD_STATE_DIR/FAKE123.st
 run install "$FAKE_TV/app.apk"; run home; run remove-old --yes
 expect "original Home is the stock launcher"   'grep -q "ORIGINAL_HOME=com.google.android.tvlauncher" $FOYER_STATE_DIR/FAKE123.state'
 
+echo "install --latest: downloads the newest release and checks it before installing"
+sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+fake_release() {  # $1 = certificate the APK is signed with; $2 = "tampered" to break the checksum
+  REL="$FAKE_TV/release"; mkdir -p "$REL"
+  python3 -I "$HERE/make-fake-apk.py" "$REL/foyer.apk" "$1"
+  printf '%s  foyer.apk\n' "$(sha "$REL/foyer.apk")" > "$REL/SHA256SUMS"
+  [[ "${2:-}" == tampered ]] && printf 'x' >> "$REL/foyer.apk"
+  export FOYER_RELEASE_URL="file://$REL"
+}
+export FOYER_RELEASE_CERT_SHA256; FOYER_RELEASE_CERT_SHA256="$(python3 -I -c "import hashlib; print(hashlib.sha256(b'release-cert').hexdigest())")"
+setup; fake_release release-cert
+run install --latest
+expect "release installed"                     'grep -q "^install .*/foyer.apk$" $FAKE_TV/log && grep -qx io.github.pedrograu.foyer $FAKE_TV/installed'
+expect "download deleted afterwards"           '[[ ! -e $(sed -n "s/^install //p" $FAKE_TV/log) ]]'
+setup; fake_release release-cert tampered
+run install --latest || true
+expect "checksum mismatch: nothing installed"  '! grep -q ^install $FAKE_TV/log && grep -q checksum $FAKE_TV/out'
+setup; fake_release someone-elses-cert
+run install --latest || true
+expect "other signer: nothing installed"       '! grep -q ^install $FAKE_TV/log && grep -q "release key" $FAKE_TV/out'
+setup; export FOYER_RELEASE_URL="file://$FAKE_TV/no-release"
+run install --latest || true
+expect "no release: nothing installed"         '! grep -q ^install $FAKE_TV/log && grep -q "download the latest release" $FAKE_TV/out'
+unset FOYER_RELEASE_URL FOYER_RELEASE_CERT_SHA256
+
 echo
 if (( FAILS )); then echo "$FAILS check(s) failed"; exit 1; else echo "All checks passed"; fi
