@@ -37,11 +37,7 @@ tools/foyer.sh home                      # make it the Home screen
 [PROMPT.md](PROMPT.md) has every step in detail. Run `install --latest` again to update.
 
 Releases are on [GitHub](https://github.com/pedrograu/foyer/releases/latest), all signed with
-one key; `foyer.sh` refuses any other. SHA-256 certificate fingerprint:
-
-```
-DB:A7:A2:B0:AE:8E:D0:33:63:20:AA:8A:EC:C9:D5:7D:5F:62:8A:26:08:4B:4E:9F:FC:B7:1D:99:25:51:C5:4E
-```
+one key; `foyer.sh` refuses any other ([fingerprint](docs/DESIGN.md#release-signing)).
 
 ## Undo
 

@@ -120,7 +120,18 @@ RAM is scarce, storage isn't: keep a lot on disk and little in memory.
 | Cache reveals what you watch | No tokens or full URLs, app-private, no backups. Sign-out deletes the database and image caches. |
 
 The app asks only for `INTERNET`, plus "Display over other apps", granted by `foyer.sh`
-(see below).
+(see Known limitations).
+
+## Release signing
+
+Every release is signed with the same key, and `foyer.sh install --latest` checks the
+checksum and refuses an APK signed with any other (`RELEASE_CERT_SHA256` in `tools/foyer.sh`).
+To check a downloaded APK by hand, `apksigner verify --print-certs` should show this SHA-256
+certificate fingerprint:
+
+```
+DB:A7:A2:B0:AE:8E:D0:33:63:20:AA:8A:EC:C9:D5:7D:5F:62:8A:26:08:4B:4E:9F:FC:B7:1D:99:25:51:C5:4E
+```
 
 ## Known limitations
 
