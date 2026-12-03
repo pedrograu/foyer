@@ -65,33 +65,53 @@ No computer at hand? See [undo without a computer](PROMPT.md#without-a-computer)
 
 ## FAQ
 
-**Where are the settings?** Menu → Foyer settings: libraries, Plex server, weather place, sign
+### Where are the settings?
+
+Menu → Foyer settings: libraries, Plex server, weather place, sign
 out.
 
-**Why do I need a computer?** Google TV only lets the Home screen change over adb. You need it
+### Why do I need a computer?
+
+Google TV only lets the Home screen change over adb. You need it
 once to install, and again to update; turn USB debugging off afterwards.
 
-**Can I go back to my old Home screen?** Yes. `rollback` puts back exactly what was there, and
+### Can I go back to my old Home screen?
+
+Yes. `rollback` puts back exactly what was there, and
 you can also [undo it from the TV's Settings](PROMPT.md#without-a-computer).
 
-**The old Home screen keeps coming back.** Run `tools/foyer.sh lock`. It disables the stock
+### The old Home screen keeps coming back
+
+Run `tools/foyer.sh lock`. It disables the stock
 launcher; `rollback` turns it back on.
 
-**Do I give Foyer my Plex password?** No. You sign in with a code at plex.tv/link, and titles
+### Do I give Foyer my Plex password?
+
+No. You sign in with a code at plex.tv/link, and titles
 play in the Plex app.
 
-**Can I use a server a friend shares with me?** Yes: Menu → Foyer settings → Plex server.
+### Can I use a server a friend shares with me?
 
-**How do I change the top-bar apps?** Select a **+** to add one. Hold OK on an app, then
+Yes: Menu → Foyer settings → Plex server.
+
+### How do I change the top-bar apps?
+
+Select a **+** to add one. Hold OK on an app, then
 Left/Right to move it, Down to remove it, OK when done.
 
-**How do I update?** Run `tools/foyer.sh install --latest` again. You stay signed in.
+### How do I update?
 
-**What does it connect to?** plex.tv, your Plex server, and for the weather Open-Meteo and
+Run `tools/foyer.sh install --latest` again. You stay signed in.
+
+### What does it connect to?
+
+plex.tv, your Plex server, and for the weather Open-Meteo and
 ipapi.co. No tracking. Signing out deletes the token, rows and images from the TV; to revoke
 access on Plex's side too, remove "Foyer" at plex.tv → Account → Authorized Devices.
 
-**Will it work on my TV?** Any Android TV or Google TV, TV or streaming box, with Android 8.0
+### Will it work on my TV?
+
+Any Android TV or Google TV, TV or streaming box, with Android 8.0
 or newer.
 
 ## Development
