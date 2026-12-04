@@ -25,7 +25,7 @@ data class SetupStatus(
 
 object SetupPlan {
     fun commands(pkg: String, sdk: Int, status: SetupStatus, enabledServices: String?): List<String> =
-        beforeHomeCheck(pkg, sdk, status) + afterHomeCheck(pkg, status, enabledServices)
+        beforeHomeCheck(pkg, sdk, status) + afterHomeCheck(pkg, sdk, status, enabledServices)
 
     fun beforeHomeCheck(pkg: String, sdk: Int, status: SetupStatus): List<String> = listOfNotNull(
         "appops set $pkg SYSTEM_ALERT_WINDOW allow".takeIf { !status.overlay },
@@ -34,12 +34,18 @@ object SetupPlan {
 
     // Setting REQUEST_INSTALL_PACKAGES makes Android kill Foyer, even to the same value: only
     // when missing, and last.
-    fun afterHomeCheck(pkg: String, status: SetupStatus, enabledServices: String?): List<String> = listOfNotNull(
-        "settings put secure enabled_accessibility_services '${HomeButtonSetting.withService(enabledServices)}'"
-            .takeIf { !status.opensFoyer && !status.homeButton },
-        "settings put secure accessibility_enabled 1".takeIf { !status.opensFoyer && !status.homeButton },
-        "appops set $pkg REQUEST_INSTALL_PACKAGES allow".takeIf { !status.installs },
-    )
+    fun afterHomeCheck(pkg: String, sdk: Int, status: SetupStatus, enabledServices: String?): List<String> {
+        val needsButton = !status.opensFoyer && !status.homeButton
+        return listOfNotNull(
+            // Android 13+ removes the service of an app installed from a downloaded file right
+            // after it is turned on, unless restricted settings are allowed for that app.
+            "appops set $pkg ACCESS_RESTRICTED_SETTINGS allow".takeIf { needsButton && sdk >= 33 },
+            "settings put secure enabled_accessibility_services '${HomeButtonSetting.withService(enabledServices)}'"
+                .takeIf { needsButton },
+            "settings put secure accessibility_enabled 1".takeIf { needsButton },
+            "appops set $pkg REQUEST_INSTALL_PACKAGES allow".takeIf { !status.installs },
+        )
+    }
 
     fun failed(output: String): Boolean =
         listOf("Exception", "Error", "error:", "Unknown", "not found", "Failure").any { it in output }
@@ -78,7 +84,7 @@ class TvSetup(private val context: Context) {
             socket.soTimeout = READ_TIMEOUT_MS
             fun firstRefused(commands: List<String>) = commands.firstOrNull { SetupPlan.failed(adb.shell(it)) }
             firstRefused(SetupPlan.beforeHomeCheck(context.packageName, Build.VERSION.SDK_INT, status()))
-                ?: firstRefused(SetupPlan.afterHomeCheck(context.packageName, status(), enabledServices()))
+                ?: firstRefused(SetupPlan.afterHomeCheck(context.packageName, Build.VERSION.SDK_INT, status(), enabledServices()))
         }
     }
 

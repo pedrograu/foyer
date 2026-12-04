@@ -89,6 +89,11 @@ class AdbClientTest {
             SetupPlan.commands("p", 30, nothing, "com.other/.Reader"),
         )
         assertEquals(4, SetupPlan.commands("p", 28, nothing, null).size)
+        val buttonOnAndroid14 = SetupPlan.commands("p", 34, nothing, null)
+        assertEquals(
+            "appops set p ACCESS_RESTRICTED_SETTINGS allow",
+            buttonOnAndroid14[buttonOnAndroid14.indexOfFirst { "enabled_accessibility_services" in it } - 1],
+        )
         val roleWorked = nothing.copy(homeRole = true, opensFoyer = true, overlay = true, installs = true)
         assertEquals(emptyList<String>(), SetupPlan.commands("p", 30, roleWorked, null))
         val buttonOn = nothing.copy(homeRole = true, homeButton = true, overlay = true, installs = true)

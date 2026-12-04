@@ -187,7 +187,10 @@ when Foyer holds the Home role (see "Why the Home role isn't enough" below).
 
 - The Home setup and `foyer.sh home` turn it on only when, after the Home role step, Home still
   resolves to the stock launcher: `settings put secure enabled_accessibility_services` over
-  adb, which also gets past Android 13's "restricted settings" for sideloaded apps.
+  adb. On Android 13+ an app installed from a downloaded file (Downloader) has "restricted
+  settings", and Android drops its service right after that write ("disallowed by device admin
+  policy"); `appops set … ACCESS_RESTRICTED_SETTINGS allow` first lifts that, as Settings'
+  hidden "Allow restricted settings" would. Rollback sets it back to default.
 - It catches `KEYCODE_HOME` (`flagRequestFilterKeyEvents`) and opens Foyer, so the stock home
   never shows. A press held 500 ms or more goes to `GLOBAL_ACTION_NOTIFICATIONS`: Google TV's
   side panel. Classic Android TV has no such panel, so there a held Home does nothing.

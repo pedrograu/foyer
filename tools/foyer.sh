@@ -129,6 +129,9 @@ home_button_on() { [[ ":$(enabled_services):" == *":$HOME_BUTTON:"* ]]; }
 
 turn_on_home_button() {
   local list; list="$(enabled_services)"
+  # Android 13+ removes the service of an app installed from a downloaded file right after it is
+  # turned on, unless restricted settings are allowed for that app.
+  if (( $(sdk) >= 33 )); then sh_ appops set "$PKG" ACCESS_RESTRICTED_SETTINGS allow >/dev/null 2>&1 || true; fi
   sh_ settings put secure enabled_accessibility_services "'${list:+$list:}$HOME_BUTTON'" >/dev/null
   sh_ settings put secure accessibility_enabled 1 >/dev/null
 }
@@ -397,6 +400,7 @@ cmd_rollback() {
   else
     sh_ appops set "$PKG" SYSTEM_ALERT_WINDOW default >/dev/null 2>&1 || true
     sh_ appops set "$PKG" REQUEST_INSTALL_PACKAGES default >/dev/null 2>&1 || true
+    sh_ appops set "$PKG" ACCESS_RESTRICTED_SETTINGS default >/dev/null 2>&1 || true
   fi
   go_home
   ok "Home app is now $(home_app)"

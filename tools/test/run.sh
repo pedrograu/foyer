@@ -41,6 +41,7 @@ expect "nothing left disabled"                 '[[ ! -s $FAKE_TV/disabled ]]'
 expect "Foyer still installed"                 'grep -qx io.github.pedrograu.foyer $FAKE_TV/installed'
 expect "rollback takes back the Plex reopening" 'grep -qx "appops io.github.pedrograu.foyer SYSTEM_ALERT_WINDOW default" $FAKE_TV/log'
 expect "rollback takes back self-updates"      'grep -qx "appops io.github.pedrograu.foyer REQUEST_INSTALL_PACKAGES default" $FAKE_TV/log'
+expect "rollback takes back restricted settings" 'grep -qx "appops io.github.pedrograu.foyer ACCESS_RESTRICTED_SETTINGS default" $FAKE_TV/log'
 
 echo "Lock refuses when Wi-Fi belongs to the setup wizard"
 setup com.google.android.tungsten.setupwraith
@@ -114,6 +115,7 @@ echo com.example/.Reader > "$FAKE_TV/a11y"
 run install "$FAKE_TV/app.apk"; run home
 expect "Home button added to the services on"  '[[ $(cat $FAKE_TV/a11y) == com.example/.Reader:io.github.pedrograu.foyer/io.github.pedrograu.foyer.home.HomeButtonService ]] && grep -q "a11y enabled" $FAKE_TV/log'
 expect "nothing disabled"                      '! grep -q ^disable $FAKE_TV/log'
+expect "restricted settings allowed first"     '[[ $(grep -nx "appops io.github.pedrograu.foyer ACCESS_RESTRICTED_SETTINGS allow" $FAKE_TV/log | cut -d: -f1) -lt $(grep -n "^a11y com" $FAKE_TV/log | cut -d: -f1) ]]'
 run home
 expect "running home again adds it once"       '[[ $(grep -c "^a11y com" $FAKE_TV/log) == 1 ]]'
 run rollback --yes
