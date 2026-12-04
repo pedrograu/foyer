@@ -59,7 +59,8 @@ import org.junit.Test
 import java.util.Calendar
 
 /**
- * Renders the real Compose screens at 1080p TV size for the README (docs/images/).
+ * Renders the real Compose screens at 1080p TV size, to check them by eye. The README's sign-in
+ * and offline pictures come from here; the others are captured on a real TV.
  * Record one screen per run; in a single JVM, image loads of later tests can miss the frame:
  *   ./gradlew recordPaparazziDebug --tests '*ScreenshotTest.home'
  * Output: app/src/test/snapshots/images/ (git-ignored; copy the ones you want to docs/images/).
@@ -176,7 +177,6 @@ class ScreenshotTest {
                 }
             }
         }
-        // Animated PNG; docs/images/home.gif is made from it with ffmpeg (see the update-screenshots skill).
         paparazzi.gif(view, name = "hero", start = 0, end = 8_000, fps = 12)
     }
 

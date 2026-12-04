@@ -2,7 +2,7 @@
 
 An ad-free home screen for Android TV and Google TV that puts your Plex library first.
 
-![Moving through Continue Watching and Recently Added: the background art, details and screen colours change with each focused title, rows move up as you go down, and the Apps row clears the background](docs/images/home.gif)
+![Moving through Continue Watching and Recently Added on a real TV: the background art, title and details change with each focused title, and the rows move up as you go down](docs/images/home.webp)
 
 - **Plex on the home screen**: Continue Watching, Recently Added, a tab per library, show pages
   and search.
@@ -67,12 +67,12 @@ No computer at hand? See [undo without a computer](PROMPT.md#without-a-computer)
 
 | | |
 |---|---|
-| ![The apps panel pulled down over the top of the home screen: the weather now and the next four days, then six app icons with their names and a menu button, with the home screen pushed down and dimmed below](docs/images/apps.png) | ![Sign-in screen showing a 4-character code to enter at plex.tv/link](docs/images/sign-in.png) |
+| ![The apps panel pulled down over the Movies tab: the weather now and the next four days, then six app icons, an All apps tile and a menu button](docs/images/apps.jpg) | ![Sign-in screen showing a 4-character code to enter at plex.tv/link](docs/images/sign-in.png) |
 | **Your apps**: Up from the top bar, or the Home button. | **Sign in** with a code at plex.tv/link. |
-| ![A library tab: the focused movie's title and background art above its Continue Watching and Recently Added rows](docs/images/library.png) | ![A show page: the show's details, a "Resume S2 · E5" button, season pills and the season's episodes](docs/images/show.png) |
-| **A library tab**: its rows, then everything A–Z. | **A show page**: resume, or pick an episode. |
-| ![The weather screen: light rain at 14° over a rainy sky, details for rain, wind, humidity, UV, sunrise and sunset, today's temperature curve with rain bars and a "Now" line, and a strip of seven days](docs/images/weather.png) | ![Home screen while the server is offline, with a red "Offline · showing saved rows" label](docs/images/home-offline.png) |
-| **The weather**: the week, hour by hour. | **Server off**: rows come from the cache. |
+| ![The Movies tab: the focused film's title art, rating, length, synopsis and time left, above its Continue Watching and Recently Added rows](docs/images/library.jpg) | ![Further down a library tab: All shows, with filters for unwatched and by decade, a grid of posters and an A to Z index down the right](docs/images/library-all.jpg) |
+| **A library tab**: its rows first… | …then everything, by decade or A–Z. |
+| ![A show page: the show's title, year, rating and synopsis, a Play button and its first episodes](docs/images/show.jpg) | ![The weather screen: cloudy at 10°, details for rain, wind, humidity, UV, sunrise and sunset, today's temperature curve with a "Now" line, and a strip of seven days](docs/images/weather.jpg) |
+| **A show page**: play, or pick an episode. | **The weather**: the week, hour by hour. |
 
 ## FAQ
 

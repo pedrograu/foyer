@@ -52,7 +52,8 @@ tests first. No long-lived branches; hide unfinished features behind a switch.
 - Target 1–2 GB devices: decode images at fixed small sizes (`PlexImages.CARD_*`,
   `BACKDROP_*`), prefetch to disk, keep the memory cache small.
 - Keep parsing pure and unit-tested with JSON samples.
-- After UI changes, re-record the README screenshots (`update-screenshots` skill).
+- After UI changes, re-capture the README and landing-page screenshots from a real TV
+  (`update-screenshots` skill).
 
 **Docs**: README short and for end users; technical detail in docs/DESIGN.md. Don't name a
 specific TV model.

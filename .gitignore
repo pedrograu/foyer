@@ -20,5 +20,5 @@ secrets.properties
 captures/
 .kotlin/
 
-# Paparazzi output (README pictures are copied to docs/images/)
+# Paparazzi output
 app/src/test/snapshots/
