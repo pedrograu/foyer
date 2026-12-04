@@ -28,7 +28,7 @@
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; overflow-x: hidden; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
     font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased;
@@ -68,7 +68,8 @@
   .btn-sm { padding: 9px 16px; font-size: 14px; }
 
   /* Hero */
-  .hero { position: relative; padding: 96px 0 40px; text-align: center; isolation: isolate; }
+  /* The glows are wider than a phone: clip them here, since iOS Safari ignores body's overflow-x. */
+  .hero { position: relative; padding: 96px 0 40px; text-align: center; isolation: isolate; overflow-x: clip; }
   .hero::before, .hero::after {
     content: ""; position: absolute; z-index: -1; border-radius: 50%; filter: blur(90px); opacity: .55;
   }
