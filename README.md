@@ -87,8 +87,8 @@ any computer, and you can also [undo it from the TV's Settings](PROMPT.md#withou
 
 ### The old Home screen keeps coming back
 
-Choose Menu → Make Foyer the Home screen again: it turns on Foyer's Home button. Hold Home for
-the TV's quick settings. Android may say the Home button can "observe your actions": it only
+Choose Menu → Make Foyer the Home screen again: it turns on Foyer's Home button. On Google TV,
+hold Home for its side panel. Android may say the Home button can "observe your actions": it only
 watches for Home and the TV's own Home screen, and never reads the screen.
 
 ### Do I give Foyer my Plex password?

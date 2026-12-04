@@ -187,15 +187,16 @@ when Foyer holds the Home role (see "Why the Home role isn't enough" below).
   resolves to the stock launcher: `settings put secure enabled_accessibility_services` over
   adb, which also gets past Android 13's "restricted settings" for sideloaded apps.
 - It catches `KEYCODE_HOME` (`flagRequestFilterKeyEvents`) and opens Foyer, so the stock home
-  never shows. A press held 500 ms or more goes to `GLOBAL_ACTION_NOTIFICATIONS`, the TV's
-  quick settings.
+  never shows. A press held 500 ms or more goes to `GLOBAL_ACTION_NOTIFICATIONS`: Google TV's
+  side panel. Classic Android TV has no such panel, so there a held Home does nothing.
 - It also watches windows from the stock launchers only (`packageNames`), and covers their
   Home activities (Back out of the last app, for example), but not their other screens.
 - No window content and no screenshots. Android still warns that it can "observe your actions".
 - Nothing is disabled. Turning it off in Settings → Accessibility, uninstalling Foyer or
   `rollback` gives Home back to the stock launcher.
 - Watch for: on some TVs, a service that sees keys stops the volume keys repeating while
-  held. Not seen yet; if it is, add a setting that turns the key catching off and relies on
+  held. Not seen on an Android TV 11 test TV, where Home, Back out of an app and held Volume
+  all work; if it is seen, add a setting that turns the key catching off and relies on
   the window watch, at the cost of a short flash of the stock home.
 - `lock` stays in `foyer.sh` as a last resort.
 

@@ -65,7 +65,7 @@ TV=<tv-ip>:5555 tools/foyer.sh home
 
 If the TV keeps its own Home screen, the script turns on Foyer's Home button (an accessibility
 service that opens Foyer on Home; nothing is disabled). Have the user press Home several times,
-hold Home once (the TV's quick settings should open), and open a few apps.
+on Google TV hold Home once (its side panel should open), and open a few apps.
 
 ### 6. Lock (last resort; only if the user asks after the Home button fails)
 
