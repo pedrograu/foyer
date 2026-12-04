@@ -41,7 +41,7 @@ tests first. No long-lived branches; hide unfinished features behind a switch.
 - Foyer's own Home screen setup (`setup/`) uses the TV's adb for the steps of `install` and
   `home` only, each only if missing. It never disables or removes a package; `lock` stays in
   `foyer.sh`.
-- Never delete `~/.foyer/`: rollback depends on it.
+- Never delete `~/.foyer/` or the TV's `/data/local/tmp/foyer.state`: rollback depends on them.
 - Ask the user before each `install`, `home`, `lock` or `rollback`.
 - Changing `foyer.sh`? Add a case to `tools/test/run.sh` (and `fake-adb.sh` if needed).
 

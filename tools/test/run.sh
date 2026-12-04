@@ -69,6 +69,37 @@ unset FOYER_STATE_DIR
 HOME="$FAKE_TV/home-dir" run install "$FAKE_TV/app.apk"
 expect "state file under ~/.foyer"             '[[ -f $FAKE_TV/home-dir/.foyer/FAKE123.state ]]'
 
+echo "The TV keeps a copy of the saved state, so rollback works from another computer"
+setup
+run install "$FAKE_TV/app.apk"
+expect "install leaves a copy on the TV"       'grep -q "ORIGINAL_HOME=com.google.android.apps.tv.launcherx" $FAKE_TV/tv_state'
+run home; run lock --yes
+expect "lock updates the TV copy"              'grep -q "DISABLED=com.google.android.tungsten.setupwraith com.google.android.apps.tv.launcherx" $FAKE_TV/tv_state'
+export FOYER_STATE_DIR="$FAKE_TV/other-computer"
+run status
+expect "another computer reads the TV copy"    'grep -q "Disabled by this script: com.google.android.tungsten.setupwraith com.google.android.apps.tv.launcherx" $FAKE_TV/out'
+run rollback --yes
+expect "rollback from there restores Home"     '[[ $(cat $FAKE_TV/home) == com.google.android.apps.tv.launcherx ]] && [[ ! -s $FAKE_TV/disabled ]]'
+expect "rollback removes the TV copy"          '[[ ! -f $FAKE_TV/tv_state ]]'
+export FOYER_STATE_DIR="$FAKE_TV/state"
+
+echo "~/.foyer lost: rollback still uses the TV copy"
+setup
+run install "$FAKE_TV/app.apk"; run home; run lock --yes
+rm -rf "$FOYER_STATE_DIR"
+run rollback --yes
+expect "everything re-enabled, stock Home back" '[[ $(cat $FAKE_TV/home) == com.google.android.apps.tv.launcherx ]] && [[ ! -s $FAKE_TV/disabled ]]'
+
+echo "A computer with an older foyer.sh: the two records are merged"
+setup
+mkdir -p "$FOYER_STATE_DIR"
+printf 'ORIGINAL_HOME=com.google.android.apps.tv.launcherx\nDISABLED=com.example.extra\n' > "$FOYER_STATE_DIR/FAKE123.state"
+printf 'ORIGINAL_HOME=com.example.other\nDISABLED=com.google.android.apps.tv.launcherx\nMODEL=Fake Box\n' > "$FAKE_TV/tv_state"
+run status
+expect "this computer's original Home kept"    'grep -q "ORIGINAL_HOME=com.google.android.apps.tv.launcherx" $FOYER_STATE_DIR/FAKE123.state'
+expect "disabled packages from both"           'grep -q "DISABLED=com.example.extra com.google.android.apps.tv.launcherx" $FOYER_STATE_DIR/FAKE123.state'
+expect "merged record written back to the TV"  'grep -q "DISABLED=com.example.extra com.google.android.apps.tv.launcherx" $FAKE_TV/tv_state && grep -q "MODEL=Fake Box" $FAKE_TV/tv_state'
+
 echo "Classic Android TV (no setup wizard)"
 setup
 printf '%s\n' com.google.android.tvlauncher com.plexapp.android > "$FAKE_TV/installed"

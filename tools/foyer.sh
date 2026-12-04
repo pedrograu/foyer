@@ -13,7 +13,8 @@
 #   tools/foyer.sh remove-old [--yes]   uninstall TV Home, Foyer's old name (Foyer must be Home)
 #
 # Before changing anything, the device's original state is saved in ~/.foyer/<device>.state
-# (original Home app, and every package disabled, in order). `rollback` reads it.
+# (original Home app, and every package disabled, in order), with a copy on the TV in
+# /data/local/tmp/foyer.state so `rollback` also works from another computer. `rollback` reads it.
 # With several devices connected, pick one with TV=<ip>:5555.
 set -euo pipefail
 
@@ -25,6 +26,7 @@ ATV_LAUNCHER="com.google.android.tvlauncher"
 SETUP_WIZARD="com.google.android.tungsten.setupwraith"
 STATE_DIR="${FOYER_STATE_DIR:-$HOME/.foyer}"
 OLD_STATE_DIR="${FOYER_OLD_STATE_DIR:-$HOME/.tvhome}"
+DEVICE_STATE="/data/local/tmp/foyer.state"
 ADB="${ADB:-adb}"
 # The optimized (release) build is much faster on TV hardware; the debug build is a fallback.
 APK_DIR="${FOYER_APK_DIR:-$(cd "$(dirname "$0")/.." && pwd)/app/build/outputs/apk}"
@@ -65,6 +67,7 @@ require_device() {
     *more\ than\ one*) die "Several devices are connected. Choose one with TV=<ip>:5555 $0 ..." ;;
     *) die "No TV connected. Run: $0 connect <tv-ip>" ;;
   esac
+  sync_device_state
 }
 
 sdk()        { sh_ getprop ro.build.version.sdk; }
@@ -125,6 +128,27 @@ state_set()  {
   grep -vE "^$1=" "$f" > "$f.tmp" || true
   printf '%s=%s\n' "$1" "$2" >> "$f.tmp"
   mv "$f.tmp" "$f"
+  a push "$f" "$DEVICE_STATE" >/dev/null 2>&1 || warn "Couldn't keep a copy of the saved state on the TV"
+}
+
+# The TV's copy is written with every change, so it is never older than this computer's,
+# unless another computer ran an older foyer.sh: merge, keeping every disabled package.
+sync_device_state() {
+  local f remote; f="$(state_file)"
+  remote="$(sh_ cat "$DEVICE_STATE" 2>/dev/null | grep -E '^[A-Z_]+=' || true)"
+  [[ -n "$remote" ]] || return 0
+  if [[ ! -f "$f" ]]; then
+    mkdir -p "$STATE_DIR"; printf '%s\n' "$remote" > "$f"
+    ok "Copied this TV's saved state from the TV to $f"
+    return
+  fi
+  local key value
+  while IFS='=' read -r key value; do
+    case "$key" in
+      DISABLED) for pkg in $value; do record_disabled "$pkg"; done ;;
+      *) [[ -n "$(state_get "$key")" ]] || state_set "$key" "$value" ;;
+    esac
+  done <<< "$remote"
 }
 
 # State saved under the old name still describes this TV (e.g. a launcher it disabled):
@@ -346,6 +370,7 @@ cmd_rollback() {
   go_home
   ok "Home app is now $(home_app)"
   if [[ -f "$(state_file)" ]]; then mv "$(state_file)" "$(state_file).rolled-back"; fi
+  sh_ rm -f "$DEVICE_STATE" >/dev/null 2>&1 || true
   say "Done. Remember to turn USB debugging off when you're finished."
 }
 

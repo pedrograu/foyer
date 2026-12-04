@@ -16,8 +16,10 @@ description: Undo the Foyer installation on a TV, restoring the original Home sc
    TV=<tv-ip>:5555 tools/foyer.sh rollback --uninstall --yes
    ```
    It restores everything in the safe order. Don't do any step by hand, and don't edit or
-   delete `~/.foyer/`. Without a saved state (another computer), it re-enables the known stock
-   launchers and setup wizard; tell the user.
+   delete `~/.foyer/`. The TV keeps its own copy of the saved state, so this works from
+   another computer too. Only if `status` shows no original Home (the TV was set up with an
+   older `foyer.sh` on another computer), it re-enables the known stock launchers and setup
+   wizard; tell the user.
 3. Ask the user to press Home: the TV's own home screen should appear. Then they can turn USB
    debugging off.
 

@@ -81,8 +81,8 @@ Turn USB debugging off afterwards either way.
 
 ### Can I go back to my old Home screen?
 
-Yes. `rollback` puts back exactly what was there, and
-you can also [undo it from the TV's Settings](PROMPT.md#without-a-computer).
+Yes. `rollback` puts back exactly what was there, from
+any computer, and you can also [undo it from the TV's Settings](PROMPT.md#without-a-computer).
 
 ### The old Home screen keeps coming back
 

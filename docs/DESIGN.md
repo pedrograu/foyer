@@ -152,6 +152,16 @@ DB:A7:A2:B0:AE:8E:D0:33:63:20:AA:8A:EC:C9:D5:7D:5F:62:8A:26:08:4B:4E:9F:FC:B7:1D
   then on Foyer is the installer of record, and on Android 12+ updates install without one.
   Android stops Foyer to replace it and opens the new one as Home.
 
+## What `foyer.sh` remembers
+
+Before its first change to a TV, `foyer.sh` saves the original Home app, then every package
+it disables, in order, to `~/.foyer/<serial>.state`. Each change also pushes the file to the
+TV as `/data/local/tmp/foyer.state` (only adb's shell user can write there, and it holds
+only package names), so `rollback` works from another computer or after `~/.foyer/` is lost.
+On each run the two copies are merged: the original Home already saved here wins, and the
+disabled lists are joined, since re-enabling a package that isn't disabled does nothing.
+`rollback` deletes the TV's copy and keeps this computer's as `.rolled-back`.
+
 ## Home screen setup from the TV
 
 Menu → Make Foyer the Home screen (shown while a step is missing; always in Foyer settings).

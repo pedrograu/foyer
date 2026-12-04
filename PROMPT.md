@@ -9,8 +9,8 @@ must press something on the TV or phone, say exactly what and wait for them to c
 ## Rules
 
 - Every change to the TV goes through `tools/foyer.sh`: it saves the original state in
-  `~/.foyer/` and knows the safe order. Never run `pm` or `cmd role` yourself, and never
-  delete `~/.foyer/`.
+  `~/.foyer/` (with a copy on the TV) and knows the safe order. Never run `pm` or `cmd role`
+  yourself, and never delete `~/.foyer/`.
 - Ask before each `install`, `home`, `lock` and `rollback`. Say what it does and how to undo it.
 - If anything looks wrong (TV loses network, blank or crashing Home, a failure you don't
   understand), run `tools/foyer.sh rollback --yes` and explain.

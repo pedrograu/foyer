@@ -13,6 +13,8 @@ case "${1:-}" in
   connect) echo "connected to $2"; exit 0 ;;
   get-state) echo device; exit 0 ;;
   install) echo "io.github.pedrograu.foyer" >> "$D/installed"; echo "install $3" >> "$D/log"; echo Success; exit 0 ;;
+  push) [[ "$3" == /data/local/tmp/foyer.state ]] || { echo "fake adb: can't push to $3" >&2; exit 1; }
+        cp "$2" "$D/tv_state"; echo "push $3" >> "$D/log"; exit 0 ;;
   uninstall) grep -vx "$2" "$D/installed" > "$D/i.tmp" || true; mv "$D/i.tmp" "$D/installed"; echo "uninstall $2" >> "$D/log"; echo Success; exit 0 ;;
   shell) shift ;;
   *) echo "fake adb: unsupported $*" >&2; exit 1 ;;
@@ -46,6 +48,9 @@ case "$*" in
   "cmd role add-role-holder --user 0 android.app.role.HOME "*) p="${!#}"; echo "$p" > "$D/home"; echo "home $p" >> "$D/log" ;;
   "dumpsys wifi") echo "  ID: 0 SSID: \"Home\" cname=$(cat "$D/wifi_owner") ..." ;;
   "am start "*) echo "Starting: Intent" ;;
+  "cat /data/local/tmp/foyer.state")
+    if [[ -f "$D/tv_state" ]]; then cat "$D/tv_state"; else echo "cat: /data/local/tmp/foyer.state: No such file or directory"; exit 1; fi ;;
+  "rm -f /data/local/tmp/foyer.state") rm -f "$D/tv_state"; echo "rm tv_state" >> "$D/log" ;;
   "appops set "*) shift 2; echo "appops $*" >> "$D/log" ;;
   *) echo "fake adb: unsupported shell $*" >&2; exit 1 ;;
 esac

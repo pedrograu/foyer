@@ -14,6 +14,6 @@ Temporary list; delete this file when it's done.
   and opens Foyer, for TVs where Foyer can't become Home or `lock` is too risky. It needs more
   permissions and has side effects (volume keys, a short flash of the stock home), so write the
   trade-offs in docs/DESIGN.md before building it.
-- [ ] **Undo record on the TV.** Have `foyer.sh` also keep its record in
+- [x] **Undo record on the TV.** Have `foyer.sh` also keep its record in
   `/data/local/tmp/`, so `rollback` works from another computer or if `~/.foyer/` is lost.
   Add the cases to `tools/test/run.sh`.
