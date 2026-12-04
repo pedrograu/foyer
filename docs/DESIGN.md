@@ -178,6 +178,45 @@ Menu → Make Foyer the Home screen (shown while a step is missing; always in Fo
   so.
 - Not supported yet: TVs with only "Wireless debugging" (TLS pairing). The setup reports it.
 
+## Home button service (proposed, not built)
+
+An optional accessibility service that opens Foyer when Home is pressed, for TVs where the
+stock launcher keeps winning Home (see `lock` below) and `lock` is too risky or needs a
+computer the user doesn't have.
+
+Two ways to catch Home, which can be combined:
+- **Key filter** (`flagRequestFilterKeyEvents`): the service sees `KEYCODE_HOME` before the
+  system and opens Foyer instead. No flash. But Android then routes *every* key press
+  through Foyer's process, volume and media keys included: if Foyer is busy or restarting,
+  keys lag, and a bug can swallow them. Some TVs handle Home in firmware before
+  accessibility sees it.
+- **Window watch** (`TYPE_WINDOW_STATE_CHANGED`, limited with `packageNames` to the stock
+  launchers): when the stock home appears, start Foyer. Works on every TV and never sees
+  keys, but the stock home flashes for a moment each time.
+
+For:
+- Nothing is disabled: no setup-wizard order, no Wi-Fi risk, nothing for `rollback` to undo.
+  Turning it off in Settings → Accessibility undoes it, even with no computer.
+- Can be turned on from the TV: in Settings, or by Foyer's own adb (`settings put secure
+  enabled_accessibility_services`), the same way as the Home setup.
+- Could also fix the remote's shortcut buttons, which do nothing once the launcher is off.
+
+Against:
+- Android warns that the app can "observe your actions" and "control the device". That is a
+  lot of trust to ask from a home screen, even with `canRetrieveWindowContent="false"`.
+- Android 13+ "restricted settings" may block turning it on for Foyer installed by
+  Downloader or a self-update (not by adb), and TV Settings may have no "Allow restricted
+  settings" to clear it.
+- Catching Home also catches long-press Home (Google TV's quick settings panel), unless it is
+  passed through.
+- Android unbinds a crashing service and some TVs forget it after an update; Home would then
+  go back to the stock launcher with no warning.
+- More code that only runs on real TVs, hard to test with Paparazzi or the fake TV.
+
+Proposal: build only the window watch, off by default, offered by the Home setup only when
+the Home role didn't take. Skip the key filter: a home screen that can make the volume keys
+lag is worse than a flash. Keep `lock` as the clean option for those with a computer.
+
 ## Known limitations
 
 - **Opening a title in Plex**: Plex doesn't document its links. `PlexIntents` uses
