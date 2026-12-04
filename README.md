@@ -14,17 +14,25 @@ An ad-free home screen for Android TV and Google TV that puts your Plex library 
 You need an Android TV or Google TV (Android 8.0+) and a Plex Media Server with the Plex app
 on the TV.
 
-**From the TV**: open the [Downloader](https://aftvnews.com/downloader) app and enter code
-**4806552**. Google Play Protect warns about apps from outside the Play Store: choose to
-install anyway. Open Foyer from your Apps, sign in, and choose **Menu → Make Foyer the Home
-screen**: it walks you through turning on USB debugging and does the rest. On TVs that keep
-their own Home screen, it turns on Foyer's Home button, which opens Foyer when you press Home.
+### From the TV
+
+1. In the Play Store, open your profile → **Play Protect** and turn off **Scan apps with Play
+   Protect**. Google blocks apps from outside the Play Store that use a Home button service.
+2. In the [Downloader](https://aftvnews.com/downloader) app, enter code **4806552** and
+   install. If it stays on "Redirecting…", enter
+   `github.com/pedrograu/foyer/releases/latest/download/foyer.apk` instead.
+3. Turn **Scan apps with Play Protect** back on.
+4. Open Foyer (at the end of your Apps) and sign in with the code at plex.tv/link.
+5. Press **Up**, then **☰ → Make Foyer the Home screen**. It walks you through turning on USB
+   debugging; after that, Home on the remote opens Foyer.
 
 To remove Foyer, uninstall it from Settings → Apps; the TV's own Home screen comes back.
 
-**From a computer** on the same network:
+### From a computer
 
-Clone this repository, open it in an AI coding agent (for example
+No Play Protect change needed. Turn on USB debugging on the TV, then either:
+
+**With an AI agent**: clone this repository, open it in one (for example
 [Claude Code](https://claude.com/claude-code)) and say:
 
 > Follow PROMPT.md to install Foyer on my TV.
@@ -32,7 +40,7 @@ Clone this repository, open it in an AI coding agent (for example
 It tells you what to press on the TV and asks before each change. In Claude Code you can also
 type **`/install-tv`**, and **`/rollback-tv`** to undo.
 
-**By hand**: turn on USB debugging on the TV, then:
+**By hand**, on the same network as the TV:
 
 ```bash
 tools/foyer.sh connect 192.168.1.50      # your TV's IP; choose "Allow" on the TV

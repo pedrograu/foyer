@@ -158,6 +158,7 @@
 
   /* Install */
   .install-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; align-items: stretch; }
+  .install-grid > * { min-width: 0; }
   .card {
     position: relative; padding: 36px; border-radius: 22px; border: 1px solid var(--line);
     background: linear-gradient(180deg, rgba(255, 255, 255, .05), rgba(255, 255, 255, .015));
@@ -418,30 +419,31 @@
   <div class="wrap">
     <div class="section-head reveal">
       <span class="kicker">Install</span>
-      <h2>Set up once, from the TV.</h2>
-      <p>In the <a href="https://aftvnews.com/downloader">Downloader</a> app on your TV, enter code <strong>4806552</strong> and, if Play Protect warns about an app from outside the Play Store, install anyway. Open Foyer, sign in, and choose Menu → Make Foyer the Home screen. Some TVs keep their own home screen first; for those, and if you prefer, a computer does it too.</p>
+      <h2>Two ways in. Both take a few minutes.</h2>
+      <p>Straight from the TV, or from a computer with an AI agent or a couple of commands.</p>
     </div>
 
     <div class="install-grid">
       <div class="card glow reveal">
-        <span class="tag">Easiest</span>
-        <h3>Let an AI agent walk you through it</h3>
-        <p>Clone the repository, open it in an AI coding agent such as Claude Code, and say:</p>
-        <div class="prompt"><span id="prompt-text">Follow PROMPT.md to install Foyer on my TV.</span><button class="copy" type="button" data-copy="prompt-text">Copy</button></div>
+        <span class="tag">No computer</span>
+        <h3>From the TV</h3>
+        <p>Google blocks apps from outside the Play Store that use a Home button service, so Play Protect scanning goes off for the one install.</p>
         <ol class="steps">
-          <li>It tells you what to press on the TV, step by step.</li>
-          <li>It asks before every change it makes.</li>
-          <li>It checks the release is signed by Foyer's key.</li>
+          <li><span>Play Store → your profile → Play Protect: turn off <strong>Scan apps with Play Protect</strong>.</span></li>
+          <li><span>In the <a href="https://aftvnews.com/downloader">Downloader</a> app, enter code <strong>4806552</strong> and install.</span></li>
+          <li><span>Turn Play Protect scanning back on.</span></li>
+          <li><span>Open Foyer from the end of your Apps and sign in at plex.tv/link.</span></li>
+          <li><span>Press Up, then ☰ → <strong>Make Foyer the Home screen</strong>. It walks you through USB debugging.</span></li>
         </ol>
       </div>
       <div class="card reveal">
-        <h3>Or do it by hand</h3>
-        <p>Turn on USB debugging on the TV, then:</p>
+        <h3>From a computer</h3>
+        <p>No Play Protect change. Turn on USB debugging on the TV, clone the repository, open it in an AI agent such as Claude Code, and say:</p>
+        <div class="prompt"><span id="prompt-text">Follow PROMPT.md to install Foyer on my TV.</span><button class="copy" type="button" data-copy="prompt-text">Copy</button></div>
+        <p style="margin: 22px 0 12px">Or by hand:</p>
 <pre><code><span class="c"># your TV's IP; choose "Allow" on the TV</span>
 tools/foyer.sh connect 192.168.1.50
 export TV=192.168.1.50:5555
-
-<span class="c"># try it from Apps, then make it Home</span>
 tools/foyer.sh install --latest
 tools/foyer.sh home</code></pre>
         <p style="margin: 18px 0 0; font-size: 15px">Every step in detail: <a href="https://github.com/pedrograu/foyer/blob/main/PROMPT.md">PROMPT.md</a></p>
@@ -456,7 +458,7 @@ tools/foyer.sh home</code></pre>
 
     <div class="undo reveal">
       <div class="icon"><svg><use href="#i-undo"/></svg></div>
-      <p><strong>Changed your mind? One command puts it all back.</strong> <code>tools/foyer.sh rollback</code> restores your original home screen exactly as it was. No computer at hand? You can also undo it from the TV's Settings.</p>
+      <p><strong>Changed your mind?</strong> Uninstall Foyer from the TV's Settings → Apps and your original home screen comes back. Set up from a computer? <code>tools/foyer.sh rollback</code> puts back exactly what was there.</p>
     </div>
   </div>
 </section>
@@ -469,9 +471,10 @@ tools/foyer.sh home</code></pre>
     </div>
     <div class="faq">
       <details class="reveal"><summary>Will it work on my TV?</summary><p>Any Android TV or Google TV, TV or streaming box, with Android 8.0 or newer.</p></details>
-      <details class="reveal"><summary>Do I need a computer?</summary><p>Usually not: Foyer uses the TV's own debugging to make itself the home screen. A computer is needed if the TV only offers wireless debugging with a pairing code, or when the TV keeps its own home screen first.</p></details>
+      <details class="reveal"><summary>Do I need a computer?</summary><p>No. From the TV you turn off Play Protect scanning for one install, and Foyer uses the TV's own debugging to make itself the home screen. A computer avoids the Play Protect step, and is needed if the TV only offers wireless debugging with a pairing code.</p></details>
+      <details class="reveal"><summary>Why turn off Play Protect?</summary><p>Foyer opens when you press Home through an accessibility service, and Play Protect blocks apps that use one when they come from outside the Play Store. Turn scanning back on right after installing. Foyer has no ads, no tracking and no account; its code is open on GitHub.</p></details>
       <details class="reveal"><summary>Do I give Foyer my Plex password?</summary><p>No. You sign in with a code at plex.tv/link, and titles play in the Plex app.</p></details>
-      <details class="reveal"><summary>Can I go back to my old home screen?</summary><p>Yes. <code>tools/foyer.sh rollback</code> puts back exactly what was there, and you can also undo it from the TV's Settings.</p></details>
+      <details class="reveal"><summary>Can I go back to my old home screen?</summary><p>Yes. Uninstall Foyer from Settings → Apps. If you set it up from a computer, <code>tools/foyer.sh rollback</code> puts back exactly what was there.</p></details>
       <details class="reveal"><summary>Can I use a server a friend shares with me?</summary><p>Yes: Menu → Foyer settings → Plex server.</p></details>
       <details class="reveal"><summary>How do I update?</summary><p>From the TV: Menu → Update Foyer appears when a new version is out. You stay signed in.</p></details>
       <details class="reveal"><summary>Does it cost anything?</summary><p>No. Foyer is free and open source under the GPL-3.0 license.</p></details>
