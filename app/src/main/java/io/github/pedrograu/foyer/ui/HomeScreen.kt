@@ -192,12 +192,11 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
         plex is PlexState.Ready && plex.recentlyAdded.isNotEmpty() -> "ra"
         plex is PlexState.Ready && plex.recentlyReleased.isNotEmpty() -> "rr"
         plex is PlexState.SignedOut || plex is PlexState.Error -> "notice"
-        state.apps.isNotEmpty() -> "apps"
-        else -> null
+        else -> "bar"
     }
 
     // The focused card drives the hero, on Home and on a library tab; it only updates once focus
-    // has settled. Moving onto the Apps row (or a library's A–Z grid) fades back to the plain
+    // has settled. Moving onto a library's A–Z grid fades back to the plain
     // background. Each tab starts from its own first title.
     val section = state.library.sections.find { it.key == state.tab }
     var focused by remember(state.tab) { mutableStateOf<Poster?>(null) }
@@ -299,6 +298,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
     // release only counts after an OK press made in edit mode.
     var editing by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf<Int?>(null) } // the free place being filled
+    var allApps by remember { mutableStateOf(false) }
     var choosingLibraries by remember { mutableStateOf(false) }
     var inSettings by remember { mutableStateOf(false) }
     var choosingInput by remember { mutableStateOf(false) }
@@ -312,19 +312,19 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
         }
     }
     val okPressed = remember { BooleanArray(1) }
-    val startEditing: (AppEntry) -> Unit = start@{ app ->
+    val startEditing: (AppEntry) -> Boolean = start@{ app ->
         val pkg = app.packageName
         if (state.topBarApps.none { it.packageName == pkg }) {
             if (state.topBarApps.size >= TopBarApps.MAX) {
                 Toast.makeText(context, "The top bar is full (${TopBarApps.MAX} apps). Remove one first.", Toast.LENGTH_SHORT).show()
-                return@start
+                return@start false
             }
             actions.addToTopBar(app)
         }
         okPressed[0] = false
         editing = pkg
-        if (!panelOpen) openPanel("row:$pkg")
         focusOn("top:$pkg")
+        true
     }
     val editKey: (AppEntry, KeyEvent) -> Boolean = { app, event ->
         val down = event.type == KeyEventType.KeyDown
@@ -413,7 +413,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
                 .focusGroup()
                 .padding(top = 20.dp),
         ) {
-            TopBar(state, actions, clock, requester = requester,
+            TopBar(state, actions, clock, requester = requester, firstFocus = if (focusTarget == "bar") firstItem else null,
                 onUp = { from -> openPanel(from); focusOn(firstPanelKey) },
                 modifier = Modifier.padding(horizontal = MARGIN))
             if (plex is PlexState.Ready && showPage != null) {
@@ -482,13 +482,6 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
                         Notice(plex.message, "Try again", actions.refresh, if (focusTarget == "notice") firstItem else null)
                     }
                 }
-                item("apps") {
-                    keepRowSpec {
-                        AppRow(state.apps, actions.openApp, onFocus = { offRows = true },
-                            firstFocus = if (focusTarget == "apps") firstItem else null,
-                            onLongPress = startEditing, requester = requester)
-                    }()
-                }
             }
             }
             }
@@ -508,8 +501,8 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
             Box(Modifier.graphicsLayer { translationY = shift() - panelPx }) {
             AppsPanel(
                 state, actions, clock, background, open = panelOpen && !weatherOpen, editing = editing, onKey = { focusFirstApp = false },
-                onLongPress = startEditing, onEditKey = editKey,
-                onAddApp = { picking = it }, onSettings = { inSettings = true }, onWeather = openWeather,
+                onLongPress = { startEditing(it) }, onEditKey = editKey,
+                onAddApp = { picking = it }, onAllApps = { allApps = true }, onSettings = { inSettings = true }, onWeather = openWeather,
                 onInputs = { choosingInput = true }, onClose = closePanel, requester = requester,
             )
             }
@@ -624,7 +617,8 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
 
         picking?.let { place ->
             val inBar = state.topBarApps.map { it.packageName }.toSet()
-            AppPicker(
+            AppGrid(
+                title = null,
                 apps = state.apps.filter { it.packageName !in inBar },
                 onPick = { app ->
                     picking = null
@@ -637,24 +631,47 @@ fun HomeScreen(state: HomeState, actions: HomeActions, clock: Date? = null, pane
                 },
             )
         }
+
+        if (allApps) {
+            AppGrid(
+                title = "All apps",
+                apps = state.apps,
+                onPick = { app ->
+                    allApps = false
+                    focusOn("all-apps")
+                    actions.openApp(app)
+                },
+                onLongPick = { app -> if (startEditing(app)) allApps = false },
+                onDismiss = {
+                    allApps = false
+                    focusOn("all-apps")
+                },
+            )
+        }
     }
 }
 
 @Composable
-private fun AppPicker(apps: List<AppEntry>, onPick: (AppEntry) -> Unit, onDismiss: () -> Unit) {
+private fun AppGrid(
+    title: String?,
+    apps: List<AppEntry>,
+    onPick: (AppEntry) -> Unit,
+    onDismiss: () -> Unit,
+    onLongPick: ((AppEntry) -> Unit)? = null,
+) {
     Popup(alignment = Alignment.Center, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         val first = remember { FocusRequester() }
         LaunchedEffect(Unit) {
             withFrameNanos { }
             runCatching { first.requestFocus() }
         }
+        Column(Modifier.width(560.dp).background(Palette.surface, RoundedCornerShape(16.dp)).padding(16.dp)) {
+        title?.let {
+            Text(it, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp))
+        }
         LazyVerticalGrid(
             columns = GridCells.Fixed(5),
-            modifier = Modifier
-                .width(560.dp)
-                .heightIn(max = 380.dp)
-                .background(Palette.surface, RoundedCornerShape(16.dp))
-                .padding(16.dp),
+            modifier = Modifier.heightIn(max = 380.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -662,6 +679,7 @@ private fun AppPicker(apps: List<AppEntry>, onPick: (AppEntry) -> Unit, onDismis
                 val app = apps[index]
                 Surface(
                     onClick = { onPick(app) },
+                    onLongClick = onLongPick?.let { { it(app) } },
                     modifier = Modifier.let { if (index == 0) it.focusRequester(first) else it },
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
                     colors = ClickableSurfaceDefaults.colors(
@@ -682,6 +700,7 @@ private fun AppPicker(apps: List<AppEntry>, onPick: (AppEntry) -> Unit, onDismis
                     }
                 }
             }
+        }
         }
     }
 }
@@ -864,6 +883,7 @@ private fun TopBar(
     actions: HomeActions,
     clock: Date?,
     requester: (String) -> FocusRequester,
+    firstFocus: FocusRequester?,
     onUp: (returnTo: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -871,6 +891,7 @@ private fun TopBar(
     var focusedKey by remember { mutableStateOf<String?>(null) }
     var hasFocus by remember { mutableStateOf(false) }
     val track = { key: String -> Modifier.focusRequester(requester(key)).onFocusChanged { if (it.isFocused) focusedKey = key } }
+    val first = firstFocus?.let { Modifier.focusRequester(it) } ?: Modifier
     Box(modifier.fillMaxWidth().height(40.dp)) {
         if (hasFocus) PanelHint(Modifier.align(Alignment.TopCenter).padding(top = 0.dp))
         Row(
@@ -896,7 +917,7 @@ private fun TopBar(
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     // A tab, Home or search replaces whatever is open, a show page included.
                     val onPage = state.showPage == null && state.search == null
-                    TabPill("Home", state.tab == null && onPage, track("home")) {
+                    TabPill("Home", state.tab == null && onPage, track("home").then(first)) {
                         actions.closeShow()
                         actions.closeSearch()
                         actions.showTab(null)
@@ -918,7 +939,7 @@ private fun TopBar(
                     actions.openSearch()
                 }, track("search"))
             } else {
-                Pill("TV settings", actions.openSettings, track("tv-settings"))
+                Pill("TV settings", actions.openSettings, track("tv-settings").then(first))
                 Spacer(Modifier.weight(1f))
             }
             Spacer(Modifier.width(16.dp))
@@ -950,6 +971,7 @@ private fun AppsPanel(
     onLongPress: (AppEntry) -> Unit,
     onEditKey: (AppEntry, KeyEvent) -> Boolean,
     onAddApp: (place: Int) -> Unit,
+    onAllApps: () -> Unit,
     onSettings: () -> Unit,
     onWeather: () -> Unit,
     onInputs: () -> Unit,
@@ -1026,6 +1048,7 @@ private fun AppsPanel(
                             }
                         }
                     }
+                    AllAppsTile(onAllApps, Modifier.focusRequester(requester("all-apps")))
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -1159,6 +1182,38 @@ private fun AppIcon(
 }
 
 private const val MARKED_SCALE = 1.35f
+
+@Composable
+private fun AllAppsTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.width(APP_TILE_WIDTH), horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier.onFocusChanged { focused = it.isFocused }.size(APP_ICON_SIZE),
+            shape = ClickableSurfaceDefaults.shape(shape),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = Color.White.copy(alpha = 0.08f),
+                contentColor = Palette.muted,
+                focusedContainerColor = Color.White.copy(alpha = 0.15f),
+                focusedContentColor = Color.White,
+            ),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.2f),
+            border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = shape)),
+        ) {
+            val color = LocalContentColor.current
+            Box(Modifier.fillMaxSize().drawBehind {
+                val step = 7.dp.toPx()
+                val dot = 1.8.dp.toPx()
+                for (row in -1..1) for (col in -1..1) {
+                    drawCircle(color, dot, Offset(center.x + col * step, center.y + row * step))
+                }
+            })
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("All apps", fontSize = 11.sp, maxLines = 1, color = if (focused) Color.White else Palette.muted)
+    }
+}
 
 @Composable
 private fun FreeSlot(onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -1668,51 +1723,6 @@ private fun TitleCard(
             item.progress?.let { progress ->
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = 0.5f))) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(progress).drawBehind { drawRect(accent.value) })
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppRow(
-    apps: List<AppEntry>,
-    onClick: (AppEntry) -> Unit,
-    onFocus: () -> Unit,
-    firstFocus: FocusRequester?,
-    onLongPress: (AppEntry) -> Unit,
-    requester: (String) -> FocusRequester,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier) {
-        RowTitle("Apps")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(horizontal = MARGIN)) {
-            itemsIndexed(apps, key = { _, a -> a.packageName }) { index, app ->
-                Card(
-                    onClick = { onClick(app) },
-                    onLongClick = { onLongPress(app) },
-                    modifier = Modifier
-                        .focusRequester(requester("row:" + app.packageName))
-                        .width(CARD_WIDTH)
-                        .aspectRatio(16f / 9f)
-                        .onFocusChanged { if (it.isFocused) onFocus() }
-                        .let { if (index == 0 && firstFocus != null) it.focusRequester(firstFocus) else it },
-                    shape = CardDefaults.shape(CARD_SHAPE),
-                    scale = CardDefaults.scale(focusedScale = 1.08f),
-                    border = cardBorder(),
-                ) {
-                    Box(Modifier.fillMaxSize().background(Palette.surface), contentAlignment = Alignment.Center) {
-                        if (app.banner != null) {
-                            Image(app.banner, app.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        } else {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                app.icon?.let { Image(it, null, modifier = Modifier.size(40.dp)) }
-                                Spacer(Modifier.height(6.dp))
-                                Text(app.label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
                 }
             }
         }

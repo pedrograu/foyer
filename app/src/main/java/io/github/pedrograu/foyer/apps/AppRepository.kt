@@ -14,7 +14,6 @@ data class AppEntry(
     val packageName: String,
     val activityName: String,
     val label: String,
-    val banner: ImageBitmap?,
     val icon: ImageBitmap?,
 ) {
     fun launchIntent(): Intent =
@@ -34,12 +33,10 @@ object AppRepository {
             .distinctBy { it.activityInfo.packageName }
             .map { info ->
                 val activity = info.activityInfo
-                val banner = activity.loadBanner(pm) ?: activity.applicationInfo.loadBanner(pm)
                 AppEntry(
                     packageName = activity.packageName,
                     activityName = activity.name,
                     label = info.loadLabel(pm).toString(),
-                    banner = banner?.toImage(320, 180),
                     icon = info.loadIcon(pm)?.toImage(96, 96),
                 )
             }

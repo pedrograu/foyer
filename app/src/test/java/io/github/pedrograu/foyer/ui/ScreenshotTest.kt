@@ -163,10 +163,9 @@ class ScreenshotTest {
                 CompositionLocalProvider(LocalInspectionMode provides false) {
                     MaterialTheme(colorScheme = darkColorScheme()) {
                         val focusManager = LocalFocusManager.current
-                        // Right, right, down to Recently Added, down to Recently Released, down to Apps
-                        // (background fades out).
+                        // Right, right, down to Recently Added, down to Recently Released.
                         LaunchedEffect(Unit) {
-                            listOf(FocusDirection.Right, FocusDirection.Right, FocusDirection.Down, FocusDirection.Down, FocusDirection.Down)
+                            listOf(FocusDirection.Right, FocusDirection.Right, FocusDirection.Down, FocusDirection.Down)
                                 .forEach { direction ->
                                     delay(1_600)
                                     focusManager.moveFocus(direction)
@@ -178,7 +177,7 @@ class ScreenshotTest {
             }
         }
         // Animated PNG; docs/images/home.gif is made from it with ffmpeg (see the update-screenshots skill).
-        paparazzi.gif(view, name = "hero", start = 0, end = 10_000, fps = 12)
+        paparazzi.gif(view, name = "hero", start = 0, end = 8_000, fps = 12)
     }
 
     private fun snap(content: @Composable () -> Unit) {
@@ -234,7 +233,7 @@ class ScreenshotTest {
     private val apps by lazy { appsList() }
 
     private fun appsList() = listOf("Plex", "Netflix", "YouTube", "Disney+", "Prime Video", "VLC", "Spotify")
-        .mapIndexed { i, name -> AppEntry(packageName = "app.$name", activityName = "Main", label = name, banner = null, icon = fakeIcon(i, name)) }
+        .mapIndexed { i, name -> AppEntry(packageName = "app.$name", activityName = "Main", label = name, icon = fakeIcon(i, name)) }
 
     /** A plain coloured square with the app's initial: invented, not any real app's icon. */
     private fun fakeIcon(index: Int, name: String): ImageBitmap {

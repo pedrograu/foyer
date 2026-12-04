@@ -39,6 +39,8 @@ button). Parsing (`PlexParsing`, `HeroText`, `ArtColors`, `LibraryIndex`, `TopBa
   starts closing, or focus would be lost.
 - **Home button** opens Foyer with the apps panel down and the first app focused, so Home then
   OK opens it.
+- **Apps live only in the panel**: the pinned apps, then All apps (a grid of every app). The
+  home screen below is only what to watch, so Up means apps and weather, Down means Plex.
 - **Hero background** changes only after focus rests 250 ms on a title, so holding an arrow
   doesn't load an image per card. It is darkened with gradients, not blurred: real-time blur
   is too expensive on this hardware. Screen colours follow a 32×18 px copy of the art, read
