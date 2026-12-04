@@ -160,7 +160,10 @@ state_set()  {
 sync_device_state() {
   local f remote; f="$(state_file)"
   remote="$(sh_ cat "$DEVICE_STATE" 2>/dev/null | grep -E '^[A-Z_]+=' || true)"
-  [[ -n "$remote" ]] || return 0
+  if [[ -z "$remote" ]]; then
+    [[ -f "$f" ]] && { a push "$f" "$DEVICE_STATE" >/dev/null 2>&1 || warn "Couldn't keep a copy of the saved state on the TV"; }
+    return 0
+  fi
   if [[ ! -f "$f" ]]; then
     mkdir -p "$STATE_DIR"; printf '%s\n' "$remote" > "$f"
     ok "Copied this TV's saved state from the TV to $f"

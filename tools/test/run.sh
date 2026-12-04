@@ -83,6 +83,13 @@ expect "rollback from there restores Home"     '[[ $(cat $FAKE_TV/home) == com.g
 expect "rollback removes the TV copy"          '[[ ! -f $FAKE_TV/tv_state ]]'
 export FOYER_STATE_DIR="$FAKE_TV/state"
 
+echo "A TV set up with an older foyer.sh gets its copy on the next run"
+setup
+mkdir -p "$FOYER_STATE_DIR"
+printf 'ORIGINAL_HOME=com.google.android.apps.tv.launcherx\nDISABLED=com.google.android.apps.tv.launcherx\n' > "$FOYER_STATE_DIR/FAKE123.state"
+run status
+expect "copy written to the TV"                'grep -q "DISABLED=com.google.android.apps.tv.launcherx" $FAKE_TV/tv_state'
+
 echo "~/.foyer lost: rollback still uses the TV copy"
 setup
 run install "$FAKE_TV/app.apk"; run home; run lock --yes
