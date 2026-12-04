@@ -6,22 +6,38 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import io.github.pedrograu.foyer.home.HomeButtonSetting
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.net.Socket
 
-data class SetupStatus(val homeRole: Boolean, val opensFoyer: Boolean, val overlay: Boolean, val installs: Boolean) {
-    val complete: Boolean get() = (homeRole || opensFoyer) && overlay && installs
+data class SetupStatus(
+    val homeRole: Boolean,
+    val opensFoyer: Boolean,
+    val overlay: Boolean,
+    val installs: Boolean,
+    val homeButton: Boolean = false,
+) {
+    val complete: Boolean get() = (opensFoyer || homeButton) && overlay && installs
 }
 
 object SetupPlan {
-    // Setting REQUEST_INSTALL_PACKAGES makes Android kill Foyer, even to the same value: only
-    // when missing, and last.
-    fun commands(pkg: String, sdk: Int, status: SetupStatus): List<String> = listOfNotNull(
+    fun commands(pkg: String, sdk: Int, status: SetupStatus, enabledServices: String?): List<String> =
+        beforeHomeCheck(pkg, sdk, status) + afterHomeCheck(pkg, status, enabledServices)
+
+    fun beforeHomeCheck(pkg: String, sdk: Int, status: SetupStatus): List<String> = listOfNotNull(
         "appops set $pkg SYSTEM_ALERT_WINDOW allow".takeIf { !status.overlay },
         "cmd role add-role-holder --user 0 android.app.role.HOME $pkg".takeIf { sdk >= 29 && !status.homeRole },
+    )
+
+    // Setting REQUEST_INSTALL_PACKAGES makes Android kill Foyer, even to the same value: only
+    // when missing, and last.
+    fun afterHomeCheck(pkg: String, status: SetupStatus, enabledServices: String?): List<String> = listOfNotNull(
+        "settings put secure enabled_accessibility_services '${HomeButtonSetting.withService(enabledServices)}'"
+            .takeIf { !status.opensFoyer && !status.homeButton },
+        "settings put secure accessibility_enabled 1".takeIf { !status.opensFoyer && !status.homeButton },
         "appops set $pkg REQUEST_INSTALL_PACKAGES allow".takeIf { !status.installs },
     )
 
@@ -39,11 +55,15 @@ class TvSetup(private val context: Context) {
             ?.activityInfo?.packageName == context.packageName,
         overlay = Settings.canDrawOverlays(context),
         installs = context.packageManager.canRequestPackageInstalls(),
+        homeButton = HomeButtonSetting.isOn(enabledServices()),
     )
 
-    fun commands(): List<String> = SetupPlan.commands(context.packageName, Build.VERSION.SDK_INT, status())
+    private fun enabledServices(): String? =
+        Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
 
-    suspend fun runAndFindRefused(commands: List<String>, onAllowPrompt: () -> Unit): String? = withContext(Dispatchers.IO) {
+    fun commands(): List<String> = SetupPlan.commands(context.packageName, Build.VERSION.SDK_INT, status(), enabledServices())
+
+    suspend fun runAndFindRefused(onAllowPrompt: () -> Unit): String? = withContext(Dispatchers.IO) {
         val key = AdbKey.generate()
         Socket().use { socket ->
             // A blocked read ignores cancellation; closing the socket ends it.
@@ -56,7 +76,9 @@ class TvSetup(private val context: Context) {
                 onAllowPrompt()
             }
             socket.soTimeout = READ_TIMEOUT_MS
-            commands.firstOrNull { SetupPlan.failed(adb.shell(it)) }
+            fun firstRefused(commands: List<String>) = commands.firstOrNull { SetupPlan.failed(adb.shell(it)) }
+            firstRefused(SetupPlan.beforeHomeCheck(context.packageName, Build.VERSION.SDK_INT, status()))
+                ?: firstRefused(SetupPlan.afterHomeCheck(context.packageName, status(), enabledServices()))
         }
     }
 

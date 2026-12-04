@@ -44,7 +44,12 @@ case "$*" in
   "dumpsys role")
     printf '      {\n        name=android.app.role.HOME\n        holders=%s\n      }\n' "$(cat "$D/home")" ;;
   "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
-    echo "priority=0 preferredOrder=0 match=0x0 specificIndex=-1 isDefault=true"; echo "$(cat "$D/home")/.MainActivity" ;;
+    echo "priority=0 preferredOrder=0 match=0x0 specificIndex=-1 isDefault=true"
+    if [[ -f "$D/stubborn" ]]; then echo "$(cat "$D/stubborn")/.Home"; else echo "$(cat "$D/home")/.MainActivity"; fi ;;
+  "settings get secure enabled_accessibility_services") cat "$D/a11y" 2>/dev/null || echo null ;;
+  "settings put secure enabled_accessibility_services "*) v="${!#}"; v="${v#\'}"; echo "${v%\'}" > "$D/a11y"; echo "a11y $(cat "$D/a11y")" >> "$D/log" ;;
+  "settings delete secure enabled_accessibility_services") rm -f "$D/a11y"; echo "a11y deleted" >> "$D/log" ;;
+  "settings put secure accessibility_enabled 1") echo "a11y enabled" >> "$D/log" ;;
   "cmd role add-role-holder --user 0 android.app.role.HOME "*) p="${!#}"; echo "$p" > "$D/home"; echo "home $p" >> "$D/log" ;;
   "dumpsys wifi") echo "  ID: 0 SSID: \"Home\" cname=$(cat "$D/wifi_owner") ..." ;;
   "am start "*) echo "Starting: Intent" ;;

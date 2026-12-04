@@ -173,49 +173,31 @@ Menu → Make Foyer the Home screen (shown while a step is missing; always in Fo
 - It runs only the missing steps of `foyer.sh install` and `home`: "Display over other apps",
   the Home role (Android 10+), and "Install unknown apps" last, because changing that one
   makes Android kill Foyer. A flag saved just before lets the restarted Foyer show the result.
+- If Home still opens the stock launcher after the Home role step, it turns on the Home
+  button service (below).
 - Never `lock`: disabling system apps needs the saved state and safe order of `foyer.sh`.
-  On TVs whose stock launcher wins the Home intent anyway (see `lock` below), the result says
-  so.
 - Not supported yet: TVs with only "Wireless debugging" (TLS pairing). The setup reports it.
 
-## Home button service (proposed, not built)
+## Home button service
 
-An optional accessibility service that opens Foyer when Home is pressed, for TVs where the
-stock launcher keeps winning Home (see `lock` below) and `lock` is too risky or needs a
-computer the user doesn't have.
+`home/HomeButtonService`, an accessibility service, for TVs whose stock launcher wins Home even
+when Foyer holds the Home role (see "Why the Home role isn't enough" below).
 
-Two ways to catch Home, which can be combined:
-- **Key filter** (`flagRequestFilterKeyEvents`): the service sees `KEYCODE_HOME` before the
-  system and opens Foyer instead. No flash. But Android then routes *every* key press
-  through Foyer's process, volume and media keys included: if Foyer is busy or restarting,
-  keys lag, and a bug can swallow them. Some TVs handle Home in firmware before
-  accessibility sees it.
-- **Window watch** (`TYPE_WINDOW_STATE_CHANGED`, limited with `packageNames` to the stock
-  launchers): when the stock home appears, start Foyer. Works on every TV and never sees
-  keys, but the stock home flashes for a moment each time.
-
-For:
-- Nothing is disabled: no setup-wizard order, no Wi-Fi risk, nothing for `rollback` to undo.
-  Turning it off in Settings → Accessibility undoes it, even with no computer.
-- Can be turned on from the TV: in Settings, or by Foyer's own adb (`settings put secure
-  enabled_accessibility_services`), the same way as the Home setup.
-- Could also fix the remote's shortcut buttons, which do nothing once the launcher is off.
-
-Against:
-- Android warns that the app can "observe your actions" and "control the device". That is a
-  lot of trust to ask from a home screen, even with `canRetrieveWindowContent="false"`.
-- Android 13+ "restricted settings" may block turning it on for Foyer installed by
-  Downloader or a self-update (not by adb), and TV Settings may have no "Allow restricted
-  settings" to clear it.
-- Catching Home also catches long-press Home (Google TV's quick settings panel), unless it is
-  passed through.
-- Android unbinds a crashing service and some TVs forget it after an update; Home would then
-  go back to the stock launcher with no warning.
-- More code that only runs on real TVs, hard to test with Paparazzi or the fake TV.
-
-Proposal: build only the window watch, off by default, offered by the Home setup only when
-the Home role didn't take. Skip the key filter: a home screen that can make the volume keys
-lag is worse than a flash. Keep `lock` as the clean option for those with a computer.
+- The Home setup and `foyer.sh home` turn it on only when, after the Home role step, Home still
+  resolves to the stock launcher: `settings put secure enabled_accessibility_services` over
+  adb, which also gets past Android 13's "restricted settings" for sideloaded apps.
+- It catches `KEYCODE_HOME` (`flagRequestFilterKeyEvents`) and opens Foyer, so the stock home
+  never shows. A press held 500 ms or more goes to `GLOBAL_ACTION_NOTIFICATIONS`, the TV's
+  quick settings.
+- It also watches windows from the stock launchers only (`packageNames`), and covers their
+  Home activities (Back out of the last app, for example), but not their other screens.
+- No window content and no screenshots. Android still warns that it can "observe your actions".
+- Nothing is disabled. Turning it off in Settings → Accessibility, uninstalling Foyer or
+  `rollback` gives Home back to the stock launcher.
+- Watch for: on some TVs, a service that sees keys stops the volume keys repeating while
+  held. Not seen yet; if it is, add a setting that turns the key catching off and relies on
+  the window watch, at the cost of a short flash of the stock home.
+- `lock` stays in `foyer.sh` as a last resort.
 
 ## Known limitations
 
@@ -235,12 +217,12 @@ lag is worse than a flash. Keep `lock` as the clean option for those with a comp
   resets.
 - **HTTPS on the local network** relies on `*.plex.direct` DNS. A router with "DNS rebinding
   protection" blocks it; allow `plex.direct` there, or the remote address is used.
-- **Why `lock` disables the stock launcher**: holding Android's Home role isn't enough on TVs.
+- **Why the Home role isn't enough**: holding Android's Home role isn't enough on TVs.
   On Android TV 11, Foyer was granted the role and Home still opened the stock launcher, whose
-  Home intent filter has a priority (2) no ordinary app can declare. Without a computer the only
-  other way is an accessibility service catching Home.
+  Home intent filter has a priority (2) no ordinary app can declare. Hence the Home button
+  service, and `lock` as the last resort.
 - **No Play Store version**: a Play install couldn't become Home without adb anyway.
 - **Android developer verification** (2027) exempts adb installs, and outside Play covers
   only phones and tablets for now. Recheck in 2027.
 - **Remote shortcut buttons** (YouTube, Prime Video, Apps) do nothing once the stock launcher
-  is off. An accessibility service could fix this later.
+  is off after `lock`. The Home button service could fix this later.

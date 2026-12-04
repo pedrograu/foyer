@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Foyer</string>
+    <string name="home_button_label">Foyer Home button</string>
+    <string name="home_button_description">Opens Foyer when you press Home on the remote. Hold Home for the TV\'s quick settings. Foyer doesn\'t read the screen or what you type.</string>
 </resources>

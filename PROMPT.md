@@ -63,11 +63,11 @@ stop and report.
 TV=<tv-ip>:5555 tools/foyer.sh home
 ```
 
-Have the user press Home several times and open a few apps. If Foyer always comes back, skip
-to step 7. On Android 8 or 9 the script can't switch Home: the user presses Home and picks
-Foyer, or sets it in Settings → Apps → Default apps → Home app.
+If the TV keeps its own Home screen, the script turns on Foyer's Home button (an accessibility
+service that opens Foyer on Home; nothing is disabled). Have the user press Home several times,
+hold Home once (the TV's quick settings should open), and open a few apps.
 
-### 6. Lock (only if the stock Home keeps coming back)
+### 6. Lock (last resort; only if the user asks after the Home button fails)
 
 ```bash
 TV=<tv-ip>:5555 tools/foyer.sh lock
@@ -93,7 +93,7 @@ Needs USB debugging on.
 
 In the TV's Settings:
 
-- **If `lock` was never run**: Apps → Foyer → **Uninstall**.
+- **If `lock` was never run**: Apps → Foyer → **Uninstall**. That also removes the Home button.
 - **If `lock` was run**: first Apps → See all apps → **Show system apps** → *Google TV Home*
   (or *Android TV Home*) → **Enable**, then the setup wizard on Google TV
   (`com.google.android.tungsten.setupwraith`), and only then uninstall Foyer.

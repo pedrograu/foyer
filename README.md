@@ -17,9 +17,10 @@ on the TV.
 **From the TV**: open the [Downloader](https://aftvnews.com/downloader) app and enter code
 **4806552**. Google Play Protect warns about apps from outside the Play Store: choose to
 install anyway. Open Foyer from your Apps, sign in, and choose **Menu → Make Foyer the Home
-screen**: it walks you through turning on USB debugging and does the rest. Some TVs keep
-their own Home screen first even then; Foyer tells you, and a computer fixes it once with
-`tools/foyer.sh lock`.
+screen**: it walks you through turning on USB debugging and does the rest. On TVs that keep
+their own Home screen, it turns on Foyer's Home button, which opens Foyer when you press Home.
+
+To remove Foyer, uninstall it from Settings → Apps; the TV's own Home screen comes back.
 
 **From a computer** on the same network:
 
@@ -75,8 +76,8 @@ out.
 ### Do I need a computer?
 
 Usually not. Google TV only lets the Home screen change over adb, and Foyer can use the TV's
-own (Menu → Make Foyer the Home screen). A computer is needed if the TV only offers wireless
-debugging with a pairing code, or to run `lock` when the stock Home screen keeps coming back.
+own (Menu → Make Foyer the Home screen). A computer is needed only if the TV offers just
+wireless debugging with a pairing code.
 Turn USB debugging off afterwards either way.
 
 ### Can I go back to my old Home screen?
@@ -86,8 +87,9 @@ any computer, and you can also [undo it from the TV's Settings](PROMPT.md#withou
 
 ### The old Home screen keeps coming back
 
-Run `tools/foyer.sh lock`. It disables the stock
-launcher; `rollback` turns it back on.
+Choose Menu → Make Foyer the Home screen again: it turns on Foyer's Home button. Hold Home for
+the TV's quick settings. Android may say the Home button can "observe your actions": it only
+watches for Home and the TV's own Home screen, and never reads the screen.
 
 ### Do I give Foyer my Plex password?
 

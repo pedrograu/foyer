@@ -100,6 +100,26 @@ expect "this computer's original Home kept"    'grep -q "ORIGINAL_HOME=com.googl
 expect "disabled packages from both"           'grep -q "DISABLED=com.example.extra com.google.android.apps.tv.launcherx" $FOYER_STATE_DIR/FAKE123.state'
 expect "merged record written back to the TV"  'grep -q "DISABLED=com.example.extra com.google.android.apps.tv.launcherx" $FAKE_TV/tv_state && grep -q "MODEL=Fake Box" $FAKE_TV/tv_state'
 
+echo "A TV whose stock launcher keeps Home: home turns on Foyer's Home button, rollback turns it off"
+setup
+echo com.google.android.apps.tv.launcherx > "$FAKE_TV/stubborn"
+echo com.example/.Reader > "$FAKE_TV/a11y"
+run install "$FAKE_TV/app.apk"; run home
+expect "Home button added to the services on"  '[[ $(cat $FAKE_TV/a11y) == com.example/.Reader:io.github.pedrograu.foyer/io.github.pedrograu.foyer.home.HomeButtonService ]] && grep -q "a11y enabled" $FAKE_TV/log'
+expect "nothing disabled"                      '! grep -q ^disable $FAKE_TV/log'
+run home
+expect "running home again adds it once"       '[[ $(grep -c "^a11y com" $FAKE_TV/log) == 1 ]]'
+run rollback --yes
+expect "rollback keeps the other service only" '[[ $(cat $FAKE_TV/a11y) == com.example/.Reader ]]'
+expect "stock Home restored"                   '[[ $(cat $FAKE_TV/home) == com.google.android.apps.tv.launcherx ]]'
+
+echo "A TV where the Home role works: no Home button"
+setup
+run install "$FAKE_TV/app.apk"; run home
+expect "Home button left off"                  '! grep -q ^a11y $FAKE_TV/log'
+run rollback --yes
+expect "rollback leaves accessibility alone"   '! grep -q ^a11y $FAKE_TV/log'
+
 echo "Classic Android TV (no setup wizard)"
 setup
 printf '%s\n' com.google.android.tvlauncher com.plexapp.android > "$FAKE_TV/installed"

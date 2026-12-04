@@ -5,8 +5,8 @@
 #   tools/foyer.sh check                show the device, current Home app and what would change
 #   tools/foyer.sh install [apk]        install or update Foyer from a local build (does not change Home)
 #   tools/foyer.sh install --latest     download the newest release, check it, and install it
-#   tools/foyer.sh home                 make Foyer the Home app (stock launcher stays enabled)
-#   tools/foyer.sh lock [--yes]         disable the stock launcher so it can't take Home back
+#   tools/foyer.sh home                 make Foyer the Home app, with its Home button where the TV needs it
+#   tools/foyer.sh lock [--yes]         last resort: disable the stock launcher so it can't take Home back
 #   tools/foyer.sh rollback [--uninstall] [--yes]
 #                                        undo everything: stock launcher back as Home
 #   tools/foyer.sh status               Home app and what this script has disabled
@@ -24,6 +24,7 @@ OLD_PKG="io.github.pedrograu.tvhome"
 GTV_LAUNCHER="com.google.android.apps.tv.launcherx"
 ATV_LAUNCHER="com.google.android.tvlauncher"
 SETUP_WIZARD="com.google.android.tungsten.setupwraith"
+HOME_BUTTON="$PKG/$PKG.home.HomeButtonService"
 STATE_DIR="${FOYER_STATE_DIR:-$HOME/.foyer}"
 OLD_STATE_DIR="${FOYER_OLD_STATE_DIR:-$HOME/.tvhome}"
 DEVICE_STATE="/data/local/tmp/foyer.state"
@@ -115,6 +116,29 @@ set_home() {
     warn "Android $(sh_ getprop ro.build.version.release) can't switch Home from adb."
     warn "Press Home on the remote and choose the app, or use Settings → Apps → Default apps → Home app."
   fi
+}
+
+opens_foyer() {
+  [[ "$(sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME \
+    | tail -n 1 | cut -d/ -f1)" == "$PKG" ]]
+}
+
+enabled_services() { sh_ settings get secure enabled_accessibility_services | grep -v '^null$' || true; }
+
+home_button_on() { [[ ":$(enabled_services):" == *":$HOME_BUTTON:"* ]]; }
+
+turn_on_home_button() {
+  local list; list="$(enabled_services)"
+  sh_ settings put secure enabled_accessibility_services "'${list:+$list:}$HOME_BUTTON'" >/dev/null
+  sh_ settings put secure accessibility_enabled 1 >/dev/null
+}
+
+turn_off_home_button() {
+  home_button_on || return 0
+  local list; list="$(enabled_services | tr ':' '\n' | grep -vx "$HOME_BUTTON" | paste -sd: - || true)"
+  if [[ -n "$list" ]]; then sh_ settings put secure enabled_accessibility_services "'$list'" >/dev/null
+  else sh_ settings delete secure enabled_accessibility_services >/dev/null; fi
+  ok "Turned off Foyer's Home button"
 }
 
 go_home() { sh_ am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null || true; }
@@ -307,13 +331,16 @@ cmd_home() {
   require_device
   installed "$PKG" || die "Foyer isn't installed. Run: $0 install"
   save_original_state
-  set_home "$PKG"
+  (( $(sdk) >= 29 )) && set_home "$PKG"
   go_home
-  if [[ "$(home_app)" == "$PKG" ]]; then
+  if opens_foyer; then
     ok "Foyer is now the Home app. Press Home on the remote to check."
-    say "If the stock home screen keeps coming back, run: $0 lock"
+  elif home_button_on; then
+    ok "Foyer's Home button is on. Press Home on the remote to check."
   else
-    warn "Home is still $(home_app)."
+    turn_on_home_button
+    home_button_on || die "Couldn't turn on Foyer's Home button. Home still opens the stock home screen."
+    ok "This TV keeps its own Home screen, so Foyer's Home button is on. Press Home on the remote to check."
   fi
 }
 
@@ -357,6 +384,7 @@ cmd_rollback() {
   # Reverse order of 'lock': stock launcher first, then the setup wizard, then anything else.
   [[ -n "$original" ]] && enable_pkg "$original"
   [[ -n "$stock" && "$stock" != "$original" ]] && enable_pkg "$stock"
+  turn_off_home_button
   [[ -n "$original" ]] && set_home "$original"
   enable_pkg "$SETUP_WIZARD"
   for pkg in $disabled_list; do enable_pkg "$pkg"; done

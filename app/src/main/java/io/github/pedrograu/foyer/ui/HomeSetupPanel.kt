@@ -91,9 +91,10 @@ private fun doneMessage(done: HomeSetup.Done): String {
     val status = done.status
     val home = when {
         status.opensFoyer -> "Foyer is now the Home screen. Press Home on the remote to check."
+        status.homeButton -> "Home on the remote now opens Foyer. Hold Home for the TV's quick settings.\n\n" +
+            "To undo, turn off Foyer Home button in Settings → Accessibility, or uninstall Foyer."
         Build.VERSION.SDK_INT < 29 -> "Press Home on the remote and choose Foyer."
-        else -> "Foyer is the Home app, but this TV still opens its own Home screen first. " +
-            "A computer can change that once: tools/foyer.sh lock."
+        else -> "This TV still opens its own Home screen first, and didn't let Foyer turn on its Home button."
     }
     val missing = listOfNotNull(
         "reopening Plex".takeIf { !status.overlay },

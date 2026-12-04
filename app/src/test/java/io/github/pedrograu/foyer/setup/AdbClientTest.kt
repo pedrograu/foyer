@@ -1,5 +1,6 @@
 package io.github.pedrograu.foyer.setup
 
+import io.github.pedrograu.foyer.home.HomeButtonSetting
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,16 +82,19 @@ class AdbClientTest {
             listOf(
                 "appops set p SYSTEM_ALERT_WINDOW allow",
                 "cmd role add-role-holder --user 0 android.app.role.HOME p",
+                "settings put secure enabled_accessibility_services 'com.other/.Reader:${HomeButtonSetting.SERVICE}'",
+                "settings put secure accessibility_enabled 1",
                 "appops set p REQUEST_INSTALL_PACKAGES allow",
             ),
-            SetupPlan.commands("p", 30, nothing),
+            SetupPlan.commands("p", 30, nothing, "com.other/.Reader"),
         )
-        assertEquals(2, SetupPlan.commands("p", 28, nothing).size)
-        assertEquals(
-            listOf("cmd role add-role-holder --user 0 android.app.role.HOME p"),
-            SetupPlan.commands("p", 30, nothing.copy(overlay = true, installs = true)),
-        )
-        assertEquals(emptyList<String>(), SetupPlan.commands("p", 30, SetupStatus(true, true, true, true)))
+        assertEquals(4, SetupPlan.commands("p", 28, nothing, null).size)
+        val roleWorked = nothing.copy(homeRole = true, opensFoyer = true, overlay = true, installs = true)
+        assertEquals(emptyList<String>(), SetupPlan.commands("p", 30, roleWorked, null))
+        val buttonOn = nothing.copy(homeRole = true, homeButton = true, overlay = true, installs = true)
+        assertEquals(emptyList<String>(), SetupPlan.commands("p", 30, buttonOn, null))
+        assertTrue(buttonOn.complete)
+        assertFalse(nothing.copy(homeRole = true, overlay = true, installs = true).complete)
         assertFalse(SetupPlan.failed(""))
         assertTrue(SetupPlan.failed("Exception occurred while executing 'add-role-holder'"))
     }

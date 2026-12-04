@@ -743,13 +743,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startHomeSetup() {
         if (homeSetupJob?.isActive == true) return
-        val commands = tvSetup.commands()
-        if (commands.isEmpty()) return _state.update { it.copy(homeSetup = HomeSetup.Done(tvSetup.status())) }
+        if (tvSetup.commands().isEmpty()) return _state.update { it.copy(homeSetup = HomeSetup.Done(tvSetup.status())) }
         _state.update { it.copy(homeSetup = HomeSetup.Connecting) }
         prefs.edit().putBoolean(KEY_HOME_SETUP_RUNNING, true).commit()
         homeSetupJob = viewModelScope.launch {
             val next = try {
-                val refused = tvSetup.runAndFindRefused(commands) { _state.update { it.copy(homeSetup = HomeSetup.WaitingForAllow) } }
+                val refused = tvSetup.runAndFindRefused { _state.update { it.copy(homeSetup = HomeSetup.WaitingForAllow) } }
                 if (refused == null) HomeSetup.Done(tvSetup.status())
                 else HomeSetup.Failed("The TV refused a step: $refused")
             } catch (e: AdbNeedsPairing) {
