@@ -7,9 +7,9 @@
 <meta name="description" content="Foyer is a free, open-source home screen for Android TV and Google TV. Your Plex library first, your apps one press away, and no ads, recommendations or tracking.">
 <meta property="og:title" content="Foyer · Your TV, minus everything you didn't ask for">
 <meta property="og:description" content="An ad-free home screen for Android TV and Google TV that puts your Plex library first.">
-<meta property="og:image" content="https://pedrograu.github.io/foyer/images/library.png">
+<meta property="og:image" content="https://pedrograu.github.io/foyer/images/library.jpg">
 <meta name="theme-color" content="#0e1116">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e5a00d'/%3E%3Cpath d='M22 46V18h22v6H29v6h12v6H29v10z' fill='%230e1116'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ffc94a'/%3E%3Cstop offset='1' stop-color='%23e5a00d'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' rx='11' fill='%230e1116'/%3E%3Cpath d='M16 36V18a6 6 0 0 1 6-6h11v6.5H22.5V22H31v6h-8.5v8z' fill='url(%23g)'/%3E%3C/svg%3E">
 <style>
   :root {
     --bg: #0e1116;
@@ -46,10 +46,7 @@
   }
   nav .wrap { display: flex; align-items: center; gap: 32px; height: 64px; }
   .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; text-decoration: none; letter-spacing: -.01em; }
-  .logo-mark {
-    width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
-    background: linear-gradient(135deg, var(--accent-2), var(--accent)); color: var(--bg); font-weight: 800; font-size: 17px;
-  }
+  .logo-mark { width: 30px; height: 30px; flex: none; }
   nav ul { display: flex; gap: 26px; list-style: none; margin: 0 0 0 auto; padding: 0; }
   nav ul a { color: var(--muted); text-decoration: none; font-size: 15px; transition: color .2s; }
   nav ul a:hover { color: var(--text); }
@@ -266,6 +263,7 @@
 <body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="foyer-mark" viewBox="0 0 48 48"><defs><linearGradient id="foyer-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc94a"/><stop offset="1" stop-color="#e5a00d"/></linearGradient></defs><rect width="48" height="48" rx="11" fill="#0e1116" stroke="rgba(255,255,255,.12)"/><path d="M16 36V18a6 6 0 0 1 6-6h11v6.5H22.5V22H31v6h-8.5v8z" fill="url(#foyer-g)"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-github" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.49l-.01-1.7c-2.78.62-3.37-1.37-3.37-1.37-.46-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.9 1.56 2.35 1.11 2.92.85.09-.66.35-1.11.64-1.37-2.22-.26-4.55-1.14-4.55-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.4 9.4 0 0 1 12 6.84c.85 0 1.7.12 2.5.34 1.9-1.33 2.74-1.05 2.74-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.94.68 1.9l-.01 2.81c0 .27.18.6.69.49A10.24 10.24 0 0 0 22 12.23C22 6.58 17.52 2 12 2z"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
@@ -277,7 +275,7 @@
 
 <nav>
   <div class="wrap">
-    <a class="logo" href="#top"><span class="logo-mark">F</span>Foyer</a>
+    <a class="logo" href="#top"><svg class="logo-mark" viewBox="0 0 48 48" aria-hidden="true"><use href="#foyer-mark"/></svg>Foyer</a>
     <ul>
       <li><a href="#features">Features</a></li>
       <li><a href="#privacy">Privacy</a></li>
@@ -307,7 +305,7 @@
 
     <div class="tv reveal" id="tv">
       <div class="tv-screen">
-        <img src="images/home.gif" width="800" height="450" alt="Foyer's home screen: moving through Continue Watching and Recently Added, the background art, details and colours change with each focused title">
+        <img src="images/home.webp" width="800" height="450" alt="Foyer's home screen: moving through Continue Watching and Recently Added, the background art, details and colours change with each focused title">
       </div>
       <div class="tv-stand"></div>
       <div class="tv-shadow"></div>
@@ -354,9 +352,10 @@
             <li>Continue Watching and Recently Added on Home</li>
             <li>A tab per library, then everything A–Z</li>
             <li>Search across your whole server</li>
+            <li>Rows still show when the server is off</li>
           </ul>
         </div>
-        <div class="shot reveal"><img src="images/library.png" width="1000" height="562" loading="lazy" alt="A library tab: the focused movie's title and background art above its Continue Watching and Recently Added rows"></div>
+        <div class="shot reveal"><img src="images/library.jpg" width="1000" height="562" loading="lazy" alt="The Movies tab: the focused film's title art, rating, length, synopsis and time left, above its Continue Watching and Recently Added rows"></div>
       </div>
 
       <div class="feature">
@@ -369,7 +368,7 @@
             <li>Jump between seasons</li>
           </ul>
         </div>
-        <div class="shot reveal"><img src="images/show.png" width="1000" height="562" loading="lazy" alt="A show page: the show's details, a Resume S2 E5 button, season pills and the season's episodes"></div>
+        <div class="shot reveal"><img src="images/show.jpg" width="1000" height="562" loading="lazy" alt="A show page: the show's title, year, rating and synopsis, a Play button and its first episodes"></div>
       </div>
 
       <div class="feature">
@@ -382,18 +381,18 @@
             <li>A full weather screen, hour by hour</li>
           </ul>
         </div>
-        <div class="shot reveal"><img src="images/apps.png" width="1000" height="562" loading="lazy" alt="The apps panel pulled down over the home screen: the weather now and the next four days, then app icons with their names"></div>
+        <div class="shot reveal"><img src="images/apps.jpg" width="1000" height="562" loading="lazy" alt="The apps panel pulled down over the home screen: the weather now and the next four days, then app icons, an All apps tile and a menu button"></div>
       </div>
     </div>
 
     <div class="gallery">
       <figure class="reveal">
-        <div class="shot"><img src="images/weather.png" width="1000" height="562" loading="lazy" alt="The weather screen: light rain at 14° over a rainy sky, details, today's temperature curve and a strip of seven days"></div>
+        <div class="shot"><img src="images/weather.jpg" width="1000" height="562" loading="lazy" alt="The weather screen: cloudy at 10°, details, today's temperature curve and a strip of seven days"></div>
         <figcaption><strong>The weather.</strong> The week, hour by hour, under a sky that matches outside.</figcaption>
       </figure>
       <figure class="reveal">
-        <div class="shot"><img src="images/home-offline.png" width="1000" height="562" loading="lazy" alt="Home screen while the server is offline, with an Offline, showing saved rows label"></div>
-        <figcaption><strong>Server off?</strong> Your rows still show, straight from the cache on the TV.</figcaption>
+        <div class="shot"><img src="images/library-all.jpg" width="1000" height="562" loading="lazy" alt="Further down a library tab: All shows, with filters for unwatched and by decade, a grid of posters and an A to Z index down the right"></div>
+        <figcaption><strong>Everything, A–Z.</strong> Filter by decade or what you haven't seen, or jump to a letter.</figcaption>
       </figure>
     </div>
   </div>
@@ -495,7 +494,7 @@ tools/foyer.sh home</code></pre>
 
 <footer>
   <div class="wrap">
-    <a class="logo" href="#top"><span class="logo-mark">F</span>Foyer</a>
+    <a class="logo" href="#top"><svg class="logo-mark" viewBox="0 0 48 48" aria-hidden="true"><use href="#foyer-mark"/></svg>Foyer</a>
     <span>GPL-3.0 licensed. Not affiliated with Plex or Google.</span>
     <div class="links">
       <a href="https://github.com/pedrograu/foyer">GitHub</a>
